@@ -21,8 +21,8 @@ It is more than a MuJoCo scene: the simulator behaves like a robot on the networ
 | | Status |
 |---|---|
 | Sim2Sim with the project's walking policy | passed its own [validation protocol](docs/validation.md#sim2sim-validation) at `v0.1.0-sim2sim` |
-| Current robot model | newer hip-pitch motors than the ones that policy was trained with; a matching policy is **not validated yet**. [Details](docs/configuration.md#robot-version-and-policy) |
-| Commands of that policy | forward 0–1.5 m/s, turning ±1 rad/s |
+| Current robot model | newer hip-pitch motors, with a policy trained for them; only a [reduced version](docs/validation.md#what-has-been-run) of the protocol was run. [Details](docs/configuration.md#robot-version-and-policy) |
+| Commands of both policies | forward 0–1.5 m/s, turning ±1 rad/s |
 | Real robot | **never run, not supported here.** `g1_ctrl` contains an untested hardware mode; do not use it, least of all with the current gains, which are not those of a `mode_machine` 4 robot. Operation on the robot is developed in a separate repository. [Details](docs/architecture.md#hardware-mode-untested) |
 
 ## 2. Key Features
@@ -80,7 +80,7 @@ python3 -m venv ~/.local/g1-deps/venv
 ~/.local/g1-deps/venv/bin/pip install -r tools/deps/requirements-test.txt
 ```
 
-**3. Add a policy.** Trained policies are **not part of this repository**, and `g1_ctrl` does not start without one. Ask the maintainers for `agent_92000.onnx`, or [use your own](#6-using-your-own-policy).
+**3. Add a policy.** Trained policies are **not part of this repository**, and `g1_ctrl` does not start without one. Ask the maintainers for `agent_92000.onnx` (two versions have this name; the [sha256](docs/user-guide.md#files-that-are-not-in-this-repository) tells which one fits), or [use your own](#6-using-your-own-policy).
 
 ```bash
 mkdir -p policies && cp /path/to/agent_92000.onnx policies/
