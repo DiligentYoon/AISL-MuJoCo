@@ -36,6 +36,8 @@ Both are CSV with a header line.
 
 ## Sim2Sim validation
 
+The protocol was passed at `v0.1.0-sim2sim`, with the robot values `agent_92000.onnx` was trained with. It has not been run for the [current robot values](configuration.md#robot-version-and-policy), which need a policy of their own.
+
 The protocol (`config/validation/dep009_protocol.json`) was fixed before the runs; the definitions are at the top of `tools/validation/analyze_sim2sim.py`.
 
 ```bash

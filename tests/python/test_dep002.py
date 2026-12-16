@@ -1,9 +1,10 @@
-"""DEP-002 acceptance tests (stdlib unittest): MJCF and robot config vs training URDF and O2 E006 spec.
+"""DEP-002 acceptance tests (stdlib unittest): MJCF and robot config vs training URDF and the export
+of the training environment (O2 E007: AISL-RL @ e0d07e1, mode-10 hip pitch).
 
 Run: python3 -m unittest discover -s tests/python -v      (from the repo root)
 MuJoCo compile checks are skipped (reported NOT RUN) when the `mujoco` module is not importable.
 """
-import copy, hashlib, json, math, os, re, sys, unittest
+import copy, hashlib, json, math, os, re, struct, sys, unittest
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,12 +13,13 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "config"))
 import gen_mjcf, gen_config  # noqa: E402
 
 URDF = os.path.join(ROOT, "assets/g1_23dof/urdf/G1_23dof.urdf")
-SPEC = os.path.join(ROOT, "config/source/o2_E006_spec.json")
+SPEC = os.path.join(ROOT, "config/source/o2_E007_spec.json")
+SPEC_E006 = os.path.join(ROOT, "config/source/o2_E006_spec.json")  # previous robot, used by v0.1.0-sim2sim
 MJCF = os.path.join(ROOT, "sim/model/g1_23dof.xml")
 CONFIG = os.path.join(ROOT, "config/g1_23dof_p01.yaml")
 # optional, for the owner of the training environment: its robot folder and the complete export
 TRAIN_ASSETS = os.environ.get("G1_TRAINING_ASSETS", "")
-E006 = os.environ.get("G1_O2_SPEC", "")
+FULL_SPEC = os.environ.get("G1_O2_SPEC", "")
 REF_MJCF = os.path.join(ROOT, "refs/unitree_mujoco/unitree_robots/g1/g1_23dof.xml")
 REF_RL_LAB = os.path.join(ROOT, "refs/unitree_rl_lab/source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree.py")
 UNUSED = [13, 14, 20, 21, 27, 28]
@@ -232,10 +234,10 @@ class TestDEP002(unittest.TestCase):
         for p in ["urdf/G1_23dof.urdf"] + ["meshes/" + m for m in os.listdir(os.path.join(ROOT, "assets/g1_23dof/meshes"))]:
             self.assertEqual(sha(os.path.join(ROOT, "assets/g1_23dof", p)), sha(os.path.join(TRAIN_ASSETS, p)), p)
 
-    def test_spec_identical_to_e006(self):
-        if not E006:
+    def test_spec_identical_to_export(self):
+        if not FULL_SPEC:
             self.skipTest("G1_O2_SPEC not set")
-        with open(E006) as fh:
+        with open(FULL_SPEC) as fh:
             full = json.load(fh)
         full["onnx"]["path"] = os.path.basename(full["onnx"]["path"])
 
@@ -324,11 +326,11 @@ class TestDEP002(unittest.TestCase):
         cases = {
             "axis": lambda m: joint(m, "left_knee_joint").set("axis", "1 0 0"),
             "range": lambda m: joint(m, "left_ankle_pitch_joint").set("range", "-0.8 0.5"),
-            "armature": lambda m: joint(m, "left_hip_pitch_joint").set("armature", "0.025101924315094948"),
+            "armature": lambda m: joint(m, "left_hip_pitch_joint").set("armature", "0.010177520103752613"),
             "mass": lambda m: body(m, "torso_link").find("inertial").set("mass", "6.0"),
             "pos": lambda m: body(m, "left_hip_roll_link").set("pos", "0 0.052 -0.03"),
             "quat sign": lambda m: body(m, "left_hip_roll_link").set("quat", "0.996177 0 0.087358 0"),
-            "effort": lambda m: next(x for x in m.iter("motor") if x.get("joint") == "left_hip_pitch_joint").set("ctrlrange", "-139.0 139.0"),
+            "effort": lambda m: next(x for x in m.iter("motor") if x.get("joint") == "left_hip_pitch_joint").set("ctrlrange", "-88.0 88.0"),
             "foot radius": lambda m: [g for g in body(m, "left_ankle_roll_link").findall("geom") if g.get("type") == "sphere"][0].set("size", "0.01"),
             "imu parent": lambda m: (body(m, "pelvis").remove(next(x for x in body(m, "pelvis").findall("site") if x.get("name") == "imu_in_pelvis")),
                                      body(m, "torso_link").append(ET.Element("site", name="imu_in_pelvis", pos="0.04525 0.0 -0.08339"))),
@@ -390,10 +392,37 @@ class TestDEP002(unittest.TestCase):
             for key, val in (("q_default", a["default_joint_pos"][i]), ("kp", a["stiffness"][i]), ("kd", a["damping"][i]),
                              ("armature", a["armature"][i]), ("effort", a["effort_limit"][i]), ("vel", a["velocity_limit"][i])):
                 self.assertIn(f"{key}: {repr(float(val))},", line, (n, key))
-        # O11: mode-4 hip pitch
-        hp = self.names.index("left_hip_pitch_joint")
-        self.assertEqual((a["effort_limit"][hp], a["velocity_limit"][hp]), (88.0, 32.0))
-        self.assertAlmostEqual(a["stiffness"][hp], 40.179, places=3)
+
+    def test_actuators_follow_the_motor_table(self):
+        """Every joint, independent of the export: motor type -> armature, limits, and the gains of the training design
+        (kp = armature * w^2, kd = 2 * 2 * armature * w, w = 2 pi 10 Hz), as float32. Hip pitch is mode 10 (7520-22)."""
+        def f32(x): return struct.unpack("f", struct.pack("f", x))[0]
+        m5020, m14, m22 = 0.003609725, 0.010177520, 0.025101925
+        motors = {"hip_pitch": (m22, 139, 20), "hip_roll": (m22, 139, 20), "hip_yaw": (m14, 88, 32), "knee": (m22, 139, 20),
+                  "ankle_pitch": (2 * m5020, 35, 30), "ankle_roll": (2 * m5020, 35, 30), "waist_yaw": (m14, 88, 32),
+                  "shoulder_pitch": (m5020, 25, 37), "shoulder_roll": (m5020, 25, 37), "shoulder_yaw": (m5020, 25, 37),
+                  "elbow": (m5020, 25, 37), "wrist_roll": (m5020, 25, 37)}
+        a, w = self.spec["actuator"], 2 * math.pi * 10
+        urdf = {j.get("name"): j.find("limit") for j in self.urdf.findall("joint") if j.get("type") == "revolute"}
+        for i, n in enumerate(self.names):
+            arm, effort, vel = motors[re.sub(r"^(left|right)_|_joint$", "", n)]
+            got = (a["armature"][i], a["stiffness"][i], a["damping"][i], a["effort_limit"][i], a["velocity_limit"][i])
+            self.assertEqual(got, (f32(arm), f32(arm * w ** 2), f32(4 * arm * w), effort, vel), n)
+            self.assertEqual((float(urdf[n].get("effort")), float(urdf[n].get("velocity"))), (effort, vel), n)
+            for k, side in enumerate(("lower", "upper")):
+                self.assertAlmostEqual(a["pos_limits"][i][k], float(urdf[n].get(side)), delta=1e-6, msg=n)
+
+    def test_only_hip_pitch_changed_since_e006(self):
+        """The policy interface, the bodies and the other 21 joints are those of the robot validated before."""
+        with open(SPEC_E006) as fh:
+            old = json.load(fh)
+        new = copy.deepcopy(self.spec)
+        for n in ("left_hip_pitch_joint", "right_hip_pitch_joint"):
+            i = self.names.index(n)
+            for k in ("stiffness", "damping", "armature", "effort_limit", "velocity_limit"):
+                self.assertNotEqual(new["actuator"][k][i], old["actuator"][k][i], (n, k))
+                new["actuator"][k][i] = old["actuator"][k][i]
+        self.assertEqual(new, old)
 
     # --- MuJoCo compile (needs the mujoco module; DEP-003)
     def test_mujoco_compile(self):

@@ -1,9 +1,9 @@
 # Configuration and policy replacement
 
-- [Configuration file](#configuration-file) · [Joint table](#joint-table) · [How the policy file is checked](#how-the-policy-file-is-checked)
+- [Configuration file](#configuration-file) · [Joint table](#joint-table) · [Robot version and policy](#robot-version-and-policy) · [How the policy file is checked](#how-the-policy-file-is-checked)
 - [Use another policy](#use-another-policy): [A new checkpoint](#a-same-environment-new-checkpoint) · [B other values](#b-same-observation-structure-different-values) · [C another structure](#c-another-policy-structure)
 
-*P01* is the project's name for the training task of the policy this repository was validated with: nominal velocity tracking, `agent_92000.onnx`.
+*P01* is the project's name for the training task: nominal velocity tracking. Its policy `agent_92000.onnx` belongs to an earlier robot version, see [below](#robot-version-and-policy).
 
 ## Configuration file
 
@@ -29,13 +29,13 @@ Values of `config/g1_23dof_p01.yaml`, rounded here; the file holds the unrounded
 
 | Joint | Slot | Policy | Default [rad] | Kp | Kd | Torque limit [N·m] | Armature [kg·m²] |
 |---|---|---|---|---|---|---|---|
-| `left_hip_pitch_joint` | 0 | leg 0 | -0.0873 | 40.18 | 2.558 | 88 | 0.01018 |
+| `left_hip_pitch_joint` | 0 | leg 0 | -0.0873 | 99.10 | 6.309 | 139 | 0.02510 |
 | `left_hip_roll_joint` | 1 | leg 2 | 0.0000 | 99.10 | 6.309 | 139 | 0.02510 |
 | `left_hip_yaw_joint` | 2 | leg 4 | 0.0000 | 40.18 | 2.558 | 88 | 0.01018 |
 | `left_knee_joint` | 3 | leg 6 | 0.3491 | 99.10 | 6.309 | 139 | 0.02510 |
 | `left_ankle_pitch_joint` | 4 | leg 8 | -0.2618 | 28.50 | 1.814 | 35 | 0.00722 |
 | `left_ankle_roll_joint` | 5 | leg 10 | 0.0000 | 28.50 | 1.814 | 35 | 0.00722 |
-| `right_hip_pitch_joint` | 6 | leg 1 | -0.0873 | 40.18 | 2.558 | 88 | 0.01018 |
+| `right_hip_pitch_joint` | 6 | leg 1 | -0.0873 | 99.10 | 6.309 | 139 | 0.02510 |
 | `right_hip_roll_joint` | 7 | leg 3 | 0.0000 | 99.10 | 6.309 | 139 | 0.02510 |
 | `right_hip_yaw_joint` | 8 | leg 5 | 0.0000 | 40.18 | 2.558 | 88 | 0.01018 |
 | `right_knee_joint` | 9 | leg 7 | 0.3491 | 99.10 | 6.309 | 139 | 0.02510 |
@@ -54,6 +54,21 @@ Values of `config/g1_23dof_p01.yaml`, rounded here; the file holds the unrounded
 | `right_wrist_roll_joint` | 26 | arm 10 | 0.0000 | 14.25 | 0.907 | 25 | 0.00361 |
 
 Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have no motor on this robot; they are sent with mode 0 and zeros. The joint ↔ slot assignment follows the motor order of `g1_23dof.xml` in unitree_mujoco. It is confirmed in simulation only.
+
+## Robot version and policy
+
+| | `v0.1.0-sim2sim` | now |
+|---|---|---|
+| Training environment | AISL-RL `19f6cf2` | AISL-RL `e0d07e1` |
+| Export in `config/source/` | `o2_E006_spec.json` | `o2_E007_spec.json` |
+| Hip pitch, left and right: Kp, Kd | 40.18, 2.558 | 99.10, 6.309 |
+| … torque limit [N·m], armature [kg·m²] | 88, 0.01018 | 139, 0.02510 |
+| … velocity limit [rad/s], recorded only | 32 | 20 |
+| `agent_92000.onnx` | trained with these values; validated | **other values than in training** |
+
+Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. `agent_92000.onnx` therefore still loads, and it is used here to test the programs, but a run with it is a cross-configuration check: it neither validates the new robot model nor the policy. For results that belong to this policy, use the tag `v0.1.0-sim2sim`. A policy trained with the new values replaces it as in [case A](#a-same-environment-new-checkpoint).
+
+The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. The messages here still use 4 in both programs; that has no effect in simulation, but it must be settled before these values are used on a robot.
 
 ## How the policy file is checked
 
@@ -83,7 +98,7 @@ sha256sum /path/to/new_policy.onnx
 
 That is: gains, default pose, limits, joint order, action scale, history length, phase period, command ranges. Do not type them by hand:
 
-1. Export the values from the training environment in the layout of `config/source/o2_E006_spec.json` and store the file in `config/source/`. The export script runs inside that environment (Isaac Lab, GPU) and is not published.
+1. Export the values from the training environment in the layout of `config/source/o2_E007_spec.json` and store the file in `config/source/`. The export script runs inside that environment (Isaac Lab, GPU) and is not published.
 2. In `tools/config/gen_config.py` point `SPEC` to it and `OUT` to a new YAML file in `config/`, and run it. It writes `policy.onnx` as `../policies/<file name>`, so put the new policy into `policies/`.
 3. Only if default pose, effort, armature or a hinge range changed: in `tools/mjcf/gen_mjcf.py` point `SPEC` to the same export and `OUT_ROBOT`, `OUT_SCENE` to a new, existing directory next to `sim/model/`, keeping the file names (the scene includes `g1_23dof.xml` by name, the mesh path is relative), and run it. Hinge ranges come from the URDF, not from the export: for a changed range also point `URDF` to the updated file.
 4. Start both programs with `--config <new yaml>`, and, if step 3 was needed, `g1_sim` also with `--scene <new scene>`; otherwise the default scene stays valid.

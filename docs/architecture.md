@@ -147,7 +147,7 @@ Comments that cite `IMPL.md`, `DEP-…`, `D…` or `O…` refer to the design re
 | Stop | space, `q` | the code also maps L2 + B of the wireless remote to a stop |
 | Support | elastic band | gantry, operated by people |
 
-- `mode_machine` must be 4; any other value makes every `LowState` invalid and arming impossible.
+- `mode_machine` must be 4; any other value makes every `LowState` invalid and arming impossible. The current hip-pitch values are those of a robot that reports 10, see [Robot version and policy](configuration.md#robot-version-and-policy): **do not use them on a `mode_machine` 4 robot**; the check does not prevent that.
 - The program never releases the motion service itself; a person has to do that.
 - Observation, policy, state machine and the transitions Passive → FixStand → RL are the same code as in simulation.
 
