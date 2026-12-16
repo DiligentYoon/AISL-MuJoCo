@@ -87,5 +87,8 @@ On 2026-12-16, on one Ubuntu 24.04 workstation, with the first version of this r
 | Optional packages in the venv | **not run**; the packages of another Python environment were used |
 | `install_glfw.sh`, viewer build, both test procedures with `--viewer` | run on an X11 display before the move to this repository; source of the viewer unchanged |
 | Validation runner and evaluation over the full protocol | run before the move to this repository; not repeated |
+| Current [robot values](configuration.md#robot-version-and-policy): clean build and `ctest` with both files | run: 13/13 tests pass |
+| Current robot values with `agent_92000.onnx`: runner, 8 episodes of phase A and 2 of phase B | run; a cross-configuration check, **not** a validation; results are not published |
+| Full protocol with the current robot values | **not run**; needs a policy trained with them |
 | Policy replacement B and C with another policy | **not run** |
 | Hardware mode, anything on a robot | **not run** |

@@ -23,7 +23,7 @@ It is more than a MuJoCo scene: the simulator behaves like a robot on the networ
 | Sim2Sim with the project's walking policy | passed its own [validation protocol](docs/validation.md#sim2sim-validation) at `v0.1.0-sim2sim` |
 | Current robot model | newer hip-pitch motors than the ones that policy was trained with; a matching policy is **not validated yet**. [Details](docs/configuration.md#robot-version-and-policy) |
 | Commands of that policy | forward 0–1.5 m/s, turning ±1 rad/s |
-| Real robot | **never run, not supported here.** `g1_ctrl` contains an untested hardware mode; do not use it. Operation on the robot is developed in a separate repository. [Details](docs/architecture.md#hardware-mode-untested) |
+| Real robot | **never run, not supported here.** `g1_ctrl` contains an untested hardware mode; do not use it, least of all with the current gains, which are not those of a `mode_machine` 4 robot. Operation on the robot is developed in a separate repository. [Details](docs/architecture.md#hardware-mode-untested) |
 
 ## 2. Key Features
 
