@@ -36,10 +36,10 @@ Trained policies and recorded training data are not published. Ask the maintaine
 
 | File | Put it at | Needed for | sha256 |
 |---|---|---|---|
-| trained policy | `policies/agent_92000.onnx` | `g1_ctrl`; tests `test_ort_runner`, `test_policy`, `test_ctrl_cli`, `test_replay_log` | `bacdafe483ec76994277dc3cfb0b23632d7748aac8cb60c55222648599c261fb` |
-| recorded training samples | `tests/data/o2_samples.bin` | only `test_ort_runner`, `test_policy` | `9d3f9bb18d6c3d1da9abf6b995689f3cd2b6f1d4b389f74b7f3fde3d7840fe32` |
+| trained policy | `policies/agent_92000.onnx` | `g1_ctrl`; tests `test_ort_runner`, `test_policy`, `test_ctrl_cli`, `test_replay_log` | `753b334b4b7640c3f8900e15a70d65bd9e369bbdddbccec369fd7b128e910067` |
+| recorded training samples | `tests/data/o2_samples.bin` | only `test_ort_runner`, `test_policy` | `6287eba55ebbd5f3c7cbb8f2c278d0560e0042d517e6cf47075d02a064f14e47` |
 
-The policy was trained with an earlier version of the [robot values](configuration.md#robot-version-and-policy). `g1_ctrl` does not start without a policy file, and it refuses a file whose hash differs from the configuration. Everything else builds and runs without these files; tests that need them are reported as *Skipped*, not as passed. Both folders are ignored by git.
+Both belong to the current [robot values](configuration.md#robot-version-and-policy); the tag `v0.1.0-sim2sim` needs its own pair, with the same file names. `g1_ctrl` does not start without a policy file, and it refuses a file whose hash differs from the configuration. Everything else builds and runs without these files; tests that need them are reported as *Skipped*, not as passed. Both folders are ignored by git.
 
 ## Viewer
 

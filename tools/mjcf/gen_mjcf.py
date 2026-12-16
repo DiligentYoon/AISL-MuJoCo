@@ -1,9 +1,9 @@
-"""DEP-002: generate the G1 23-DoF MJCF from the training URDF and the O2 E007 spec (stdlib only).
+"""DEP-002: generate the G1 23-DoF MJCF from the training URDF and the O2 E008 spec (stdlib only).
 
 Source of truth:
   - kinematics, inertials, collision/visual geometry, joint axes and position limits: the training URDF
     (assets/g1_23dof/urdf/G1_23dof.urdf, identical to AISL-RL @ e0d07e1);
-  - armature and effort limits: config/source/o2_E007_spec.json (training actuators; hip pitch as in mode 10).
+  - armature and effort limits: config/source/o2_E008_spec.json (training actuators; hip pitch as in mode 10).
 Structure follows unitree_mujoco `unitree_robots/g1/g1_23dof.xml` (motor actuators, visual geoms with
 contype 0, joint/IMU sensors). No PhysX-vs-MuJoCo compensation (O3): no passive joint damping or
 friction (the training URDF and drive gains have none), MuJoCo default contact parameters.
@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 URDF = os.path.join(ROOT, "assets/g1_23dof/urdf/G1_23dof.urdf")
-SPEC = os.path.join(ROOT, "config/source/o2_E007_spec.json")
+SPEC = os.path.join(ROOT, "config/source/o2_E008_spec.json")
 OUT_ROBOT = os.path.join(ROOT, "sim/model/g1_23dof.xml")
 OUT_SCENE = os.path.join(ROOT, "sim/model/scene.xml")
 PHYSICS_DT = 0.002

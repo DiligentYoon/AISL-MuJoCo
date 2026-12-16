@@ -1,5 +1,5 @@
 """DEP-002 acceptance tests (stdlib unittest): MJCF and robot config vs training URDF and the export
-of the training environment (O2 E007: AISL-RL @ e0d07e1, mode-10 hip pitch).
+of the training environment (O2 E008: AISL-RL @ e0d07e1, mode-10 hip pitch).
 
 Run: python3 -m unittest discover -s tests/python -v      (from the repo root)
 MuJoCo compile checks are skipped (reported NOT RUN) when the `mujoco` module is not importable.
@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "config"))
 import gen_mjcf, gen_config  # noqa: E402
 
 URDF = os.path.join(ROOT, "assets/g1_23dof/urdf/G1_23dof.urdf")
-SPEC = os.path.join(ROOT, "config/source/o2_E007_spec.json")
-SPEC_E006 = os.path.join(ROOT, "config/source/o2_E006_spec.json")  # previous robot, used by v0.1.0-sim2sim
+SPEC = os.path.join(ROOT, "config/source/o2_E008_spec.json")
+SPEC_E006 = os.path.join(ROOT, "config/source/o2_E006_spec.json")  # previous robot and policy, used by v0.1.0-sim2sim
 MJCF = os.path.join(ROOT, "sim/model/g1_23dof.xml")
 CONFIG = os.path.join(ROOT, "config/g1_23dof_p01.yaml")
 # optional, for the owner of the training environment: its robot folder and the complete export
@@ -422,6 +422,9 @@ class TestDEP002(unittest.TestCase):
             for k in ("stiffness", "damping", "armature", "effort_limit", "velocity_limit"):
                 self.assertNotEqual(new["actuator"][k][i], old["actuator"][k][i], (n, k))
                 new["actuator"][k][i] = old["actuator"][k][i]
+        for k in ("sha256", "checkpoint_sha256"):  # another policy with the same interface
+            self.assertNotEqual(new["onnx"][k], old["onnx"][k], k)
+            new["onnx"][k] = old["onnx"][k]
         self.assertEqual(new, old)
 
     # --- MuJoCo compile (needs the mujoco module; DEP-003)

@@ -3,7 +3,7 @@
 - [Configuration file](#configuration-file) · [Joint table](#joint-table) · [Robot version and policy](#robot-version-and-policy) · [How the policy file is checked](#how-the-policy-file-is-checked)
 - [Use another policy](#use-another-policy): [A new checkpoint](#a-same-environment-new-checkpoint) · [B other values](#b-same-observation-structure-different-values) · [C another structure](#c-another-policy-structure)
 
-*P01* is the project's name for the training task: nominal velocity tracking. Its policy `agent_92000.onnx` belongs to an earlier robot version, see [below](#robot-version-and-policy).
+*P01* is the project's name for the training task: nominal velocity tracking. Which policy file belongs to which robot version: [below](#robot-version-and-policy).
 
 ## Configuration file
 
@@ -60,13 +60,13 @@ Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have
 | | `v0.1.0-sim2sim` | now |
 |---|---|---|
 | Training environment | AISL-RL `19f6cf2` | AISL-RL `e0d07e1` |
-| Export in `config/source/` | `o2_E006_spec.json` | `o2_E007_spec.json` |
+| Export in `config/source/` | `o2_E006_spec.json` | `o2_E008_spec.json` |
 | Hip pitch, left and right: Kp, Kd | 40.18, 2.558 | 99.10, 6.309 |
 | … torque limit [N·m], armature [kg·m²] | 88, 0.01018 | 139, 0.02510 |
 | … velocity limit [rad/s], recorded only | 32 | 20 |
-| `agent_92000.onnx` | trained with these values; validated | **other values than in training** |
+| Policy trained with these values | `agent_92000.onnx`, sha256 `bacdafe4…` | `agent_92000.onnx`, sha256 `753b334b…` |
 
-Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. `agent_92000.onnx` therefore still loads, and it is used here to test the programs, but a run with it is a cross-configuration check: it neither validates the new robot model nor the policy. For results that belong to this policy, use the tag `v0.1.0-sim2sim`. A policy trained with the new values replaces it as in [case A](#a-same-environment-new-checkpoint).
+Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. **Both policies have the same file name** (it is the number of training steps); only the hash tells them apart, and each version of the configuration accepts only its own. To use the earlier policy, check out the tag `v0.1.0-sim2sim`: with the current robot values it would load after a change of the hash, but such a run validates neither the robot model nor the policy.
 
 The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. The messages here still use 4 in both programs; that has no effect in simulation, but it must be settled before these values are used on a robot.
 
@@ -98,7 +98,7 @@ sha256sum /path/to/new_policy.onnx
 
 That is: gains, default pose, limits, joint order, action scale, history length, phase period, command ranges. Do not type them by hand:
 
-1. Export the values from the training environment in the layout of `config/source/o2_E007_spec.json` and store the file in `config/source/`. The export script runs inside that environment (Isaac Lab, GPU) and is not published.
+1. Export the values from the training environment in the layout of `config/source/o2_E008_spec.json` and store the file in `config/source/`. The export script runs inside that environment (Isaac Lab, GPU) and is not published.
 2. In `tools/config/gen_config.py` point `SPEC` to it and `OUT` to a new YAML file in `config/`, and run it. It writes `policy.onnx` as `../policies/<file name>`, so put the new policy into `policies/`.
 3. Only if default pose, effort, armature or a hinge range changed: in `tools/mjcf/gen_mjcf.py` point `SPEC` to the same export and `OUT_ROBOT`, `OUT_SCENE` to a new, existing directory next to `sim/model/`, keeping the file names (the scene includes `g1_23dof.xml` by name, the mesh path is relative), and run it. Hinge ranges come from the URDF, not from the export: for a changed range also point `URDF` to the updated file.
 4. Start both programs with `--config <new yaml>`, and, if step 3 was needed, `g1_sim` also with `--scene <new scene>`; otherwise the default scene stays valid.

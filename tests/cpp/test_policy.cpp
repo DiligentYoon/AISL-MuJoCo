@@ -1,4 +1,4 @@
-// DEP-008: observation and action processing against the recorded training environment (O2 E006, 300 steps, no reset).
+// DEP-008: observation and action processing against the recorded training environment (O2 E008, 300 steps, no reset).
 #include <algorithm>
 #include <cmath>
 

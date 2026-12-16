@@ -36,7 +36,7 @@ Both are CSV with a header line.
 
 ## Sim2Sim validation
 
-The protocol was passed at `v0.1.0-sim2sim`, with the robot values `agent_92000.onnx` was trained with. It has not been run for the [current robot values](configuration.md#robot-version-and-policy), which need a policy of their own.
+The protocol was passed at `v0.1.0-sim2sim`. It has not yet been run for the [current robot values and their policy](configuration.md#robot-version-and-policy).
 
 The protocol (`config/validation/dep009_protocol.json`) was fixed before the runs; the definitions are at the top of `tools/validation/analyze_sim2sim.py`.
 
@@ -88,7 +88,7 @@ On 2026-12-16, on one Ubuntu 24.04 workstation, with the first version of this r
 | `install_glfw.sh`, viewer build, both test procedures with `--viewer` | run on an X11 display before the move to this repository; source of the viewer unchanged |
 | Validation runner and evaluation over the full protocol | run before the move to this repository; not repeated |
 | Current [robot values](configuration.md#robot-version-and-policy): clean build and `ctest` with both files | run: 13/13 tests pass |
-| Current robot values with `agent_92000.onnx`: runner, 8 episodes of phase A and 2 of phase B | run; a cross-configuration check, **not** a validation; results are not published |
-| Full protocol with the current robot values | **not run**; needs a policy trained with them |
+| Current robot values with the policy of `v0.1.0-sim2sim`: runner, 8 episodes of phase A and 2 of phase B | run; a cross-configuration check, **not** a validation; results are not published |
+| Full protocol with the current robot values and their policy | **not run** |
 | Policy replacement B and C with another policy | **not run** |
 | Hardware mode, anything on a robot | **not run** |
