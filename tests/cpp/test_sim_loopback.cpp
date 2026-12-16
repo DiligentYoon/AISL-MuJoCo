@@ -1,0 +1,106 @@
+// DEP-005: g1_sim over real DDS (domain 1, lo): rate, held start, refusal of bad commands, command effect,
+// command gap, fixed network.
+#include <atomic>
+#include <cmath>
+#include <thread>
+#include <unitree/robot/channel/channel_publisher.hpp>
+#include <unitree/robot/channel/channel_subscriber.hpp>
+
+#include "check.h"
+#include "common/config.h"
+#include "common/sim_network.h"
+#include "common/state_io.h"
+#include "sim_process.h"
+
+using namespace g1;
+
+namespace {
+template <class F>
+bool wait_until(F&& f, int ms) {
+  for (int t = 0; t < ms; t += 5) {
+    if (f()) return true;
+    usleep(5000);
+  }
+  return f();
+}
+}  // namespace
+
+int main(int, char** argv) {
+  const std::string sim = argv[1];
+  // no way to select another network
+  for (const auto& args : std::vector<std::vector<std::string>>{{"--network", "eth0"}, {"--domain", "0"}, {"--interface", "eth0"}, {"eth0"}}) {
+    Process p(sim, args, 5);
+    CHECK(p.wait_exit(5000) == 2);
+    CHECK(p.text.find("unknown option") != std::string::npos);
+  }
+
+  const Config cfg = Config::load(G1_SOURCE_DIR "/config/g1_23dof_p01.yaml");
+  JointCommand cmd;
+  for (const auto& j : cfg.joints) {
+    cmd.mode[j.slot] = 1;
+    cmd.q[j.slot] = static_cast<float>(j.q_default);
+    cmd.kp[j.slot] = static_cast<float>(j.kp);
+    cmd.kd[j.slot] = static_cast<float>(j.kd);
+  }
+  init_sim_network();
+  static StateBuffer states;
+  static unitree::robot::ChannelSubscriber<LowStateMsg> sub(kLowStateTopic);
+  sub.InitChannel([](const void* m) { states.admit(*static_cast<const LowStateMsg*>(m)); });
+  static unitree::robot::ChannelPublisher<LowCmdMsg> pub(kLowCmdTopic);
+  pub.InitChannel();
+
+  Process p(sim, {"--init", "training", "--hold-until-cmd", "--band", "on"}, 30);
+  CHECK(wait_until([&] { return states.accepted() > 50; }, 5000));
+
+  // held: published at 500 Hz, physics not advancing
+  const uint32_t n0 = states.accepted();
+  const int64_t t0 = now_ns();
+  usleep(2000000);
+  const double hz = (states.accepted() - n0) / (static_cast<double>(now_ns() - t0) * 1e-9);
+  std::printf("LowState rate while held: %.1f Hz\n", hz);
+  CHECK(hz > 475 && hz < 525);
+  CHECK(states.latest()->value.tick == 0 && states.reject_total() == 0);
+  CHECK(states.latest()->value.mode_machine == 4);
+  for (const auto& j : cfg.joints) CHECK_NEAR(states.latest()->value.q[j.slot], j.q_default, 1e-6);
+
+  // refused commands do not start the physics
+  LowCmdMsg bad = encode(cmd);
+  bad.motor_cmd()[3].q() += 0.5f;  // CRC no longer matches
+  LowCmdMsg ab = encode(cmd);
+  ab.mode_pr(1);
+  ab.crc(message_crc(ab));
+  for (int i = 0; i < 10; ++i) pub.Write(bad), pub.Write(ab), usleep(2000);
+  usleep(50000);
+  CHECK(states.latest()->value.tick == 0);
+
+  // a valid command starts it and moves the joint it names, through DDS and the slot mapping
+  const int elbow = 18, r_elbow = 25;  // left_elbow_joint, right_elbow_joint
+  cmd.q[elbow] = 0.8f;
+  for (int i = 0; i < 1000; ++i) pub.Write(encode(cmd)), usleep(2000);
+  auto s = states.latest();
+  std::printf("after 2 s: tick %u, left elbow %.3f, right elbow %.3f\n", s->value.tick, s->value.q[elbow], s->value.q[r_elbow]);
+  CHECK(s->value.tick > 500);
+  CHECK_NEAR(s->value.q[elbow], 0.8, 0.1);
+  CHECK_NEAR(s->value.q[r_elbow], 1.309, 0.1);
+
+  // command loss: the last valid command is held, the gap is logged, the state keeps coming
+  const uint32_t tick = s->value.tick;
+  CHECK(p.wait_for("LowCmd gap > 20 ms", 2000));
+  usleep(500000);
+  s = states.latest();
+  CHECK(s->value.tick > tick + 200);
+  CHECK_NEAR(s->value.q[elbow], 0.8, 0.1);
+
+  // stopped while commands keep arriving: clean exit, summary printed
+  std::atomic<bool> streaming{true};
+  std::thread stream([&] { while (streaming) pub.Write(encode(cmd)), usleep(200); });
+  usleep(100000);
+  CHECK(p.stop() == 0);
+  streaming = false;
+  stream.join();
+  CHECK(p.wait_for("LowCmd gap of ", 0));
+  std::printf("%s", p.text.c_str());
+  CHECK(p.text.find("domain 1, interface lo") != std::string::npos);
+  CHECK(p.text.find("20 rejected (crc 10, not finite 0, mode_machine 0, mode_pr 10)") != std::string::npos);
+  finish_process(test_result("test_sim_loopback"));
+}

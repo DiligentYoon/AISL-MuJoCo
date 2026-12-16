@@ -1,0 +1,17 @@
+{
+ "phase_a": {
+  "commands": [[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [0.0, 0.0, 0.5], [0.0, 0.0, -0.5],
+               [0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [0.5, 0.0, 0.5], [0.5, 0.0, -0.5]],
+  "repeats": 10, "duration_s": 20.0, "margin_s": 0.6, "rmse_from_s": 3.0,
+  "perturbation": {"first_seed": 9000, "joint_scale": [0.9, 1.1], "joint_offset_rad": 0.03, "roll_pitch_rad": 0.03,
+                   "yaw_rad": 3.14159, "base_velocity_mps": 0.1, "base_angular_velocity_radps": 0.1}
+ },
+ "phase_b": {
+  "commands": [[0.5, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.5], [0.0, 0.0, -0.5], [0.5, 0.0, 0.5]],
+  "repeats": 1, "hang_s": 4.0, "passive_s": 2.0, "fixstand_s": 4.0, "lower_steps": 12, "lower_interval_s": 0.5,
+  "contact_s": 2.0, "rl_on_band_s": 2.0, "settle_s": 3.0, "key_interval_s": 0.1, "drive_s": 11.0, "rmse_after_s": 3.0
+ },
+ "criteria": {"success_rate": 1.0, "rmse_vx": 0.20, "rmse_vy": 0.15, "rmse_wz": 0.25, "max_tilt_deg": 30.0,
+              "non_finite": 0, "controller_faults": 0, "unexpected_transitions": 0},
+ "p01_termination": {"base_height_m": 0.3, "non_ankle_contact_n": 1.0}
+}
