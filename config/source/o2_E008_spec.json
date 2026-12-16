@@ -1015,8 +1015,8 @@
   },
   "onnx": {
     "path": "agent_92000.onnx",
-    "sha256": "bacdafe483ec76994277dc3cfb0b23632d7748aac8cb60c55222648599c261fb",
-    "checkpoint_sha256": "1df4f46ca44f13e909ef3b0544784a12f7f7539168f4315ae5a2c3b9c3507780",
+    "sha256": "753b334b4b7640c3f8900e15a70d65bd9e369bbdddbccec369fd7b128e910067",
+    "checkpoint_sha256": "5014e2af2a69ad0153616e3320abb6308b70757bb055a7d1589c9cf561734aa6",
     "inputs": [
       {
         "name": "observations",

@@ -1,4 +1,4 @@
-// DEP-007: C++ ONNX Runtime 1.22.0 vs the actions recorded with Python ONNX Runtime 1.31.1 and torch (O2 E006).
+// DEP-007: C++ ONNX Runtime 1.22.0 vs the actions recorded with Python ONNX Runtime 1.31.1 and torch (O2 E008).
 #include <algorithm>
 #include <chrono>
 #include <fstream>

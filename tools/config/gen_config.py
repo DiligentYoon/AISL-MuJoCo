@@ -1,4 +1,4 @@
-"""DEP-002: generate config/g1_23dof_p01.yaml from the O2 E007 spec (stdlib only; values unrounded).
+"""DEP-002: generate config/g1_23dof_p01.yaml from the O2 E008 spec (stdlib only; values unrounded).
 
 Joint -> SDK slot: the 29-slot HG motor order of unitree_mujoco `g1_23dof.xml` / unitree_rl_lab
 `joint_sdk_names` (IMPL §3.2); the 6 slots without a 23-DoF joint are `unused_slots` (D3: all-zero command,
@@ -9,7 +9,7 @@ Usage: python3 tools/config/gen_config.py [--check]
 import hashlib, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SPEC = os.path.join(ROOT, "config/source/o2_E007_spec.json")
+SPEC = os.path.join(ROOT, "config/source/o2_E008_spec.json")
 OUT = os.path.join(ROOT, "config/g1_23dof_p01.yaml")
 
 SDK_SLOTS = [  # index = HG motor slot (29 used of 35)

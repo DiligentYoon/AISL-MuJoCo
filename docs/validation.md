@@ -36,7 +36,7 @@ Both are CSV with a header line.
 
 ## Sim2Sim validation
 
-The protocol was passed at `v0.1.0-sim2sim`, with the robot values `agent_92000.onnx` was trained with. It has not been run for the [current robot values](configuration.md#robot-version-and-policy), which need a policy of their own.
+The protocol was passed at `v0.1.0-sim2sim`. For the [current robot values and their policy](configuration.md#robot-version-and-policy) only a reduced version was run: phase A with 3 of the 10 initial states, phase B complete.
 
 The protocol (`config/validation/dep009_protocol.json`) was fixed before the runs; the definitions are at the top of `tools/validation/analyze_sim2sim.py`.
 
@@ -88,7 +88,9 @@ On 2026-12-16, on one Ubuntu 24.04 workstation, with the first version of this r
 | `install_glfw.sh`, viewer build, both test procedures with `--viewer` | run on an X11 display before the move to this repository; source of the viewer unchanged |
 | Validation runner and evaluation over the full protocol | run before the move to this repository; not repeated |
 | Current [robot values](configuration.md#robot-version-and-policy): clean build and `ctest` with both files | run: 13/13 tests pass |
-| Current robot values with `agent_92000.onnx`: runner, 8 episodes of phase A and 2 of phase B | run; a cross-configuration check, **not** a validation; results are not published |
-| Full protocol with the current robot values | **not run**; needs a policy trained with them |
+| Current robot values with the policy of `v0.1.0-sim2sim`: runner, 8 episodes of phase A and 2 of phase B | run; a cross-configuration check, **not** a validation; results are not published |
+| Current robot values and their policy (`ad6aa14`): clean build and `ctest` with both files | run: 13/13 tests pass |
+| Same: phase A with all 10 commands and initial states 0–2 (30 of 100 episodes, `--seeds 0,1,2`), phase B complete (5 episodes), `replay_log.py` on all 35 | run; reduced, **not** the full protocol; results are not published |
+| Same: full phase A | **not completed**: a first run was stopped after 8 episodes to save time and is not evaluated; the 30 episodes above are a new run. The other 70 episodes are not validated |
 | Policy replacement B and C with another policy | **not run** |
 | Hardware mode, anything on a robot | **not run** |
