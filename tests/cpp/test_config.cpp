@@ -37,8 +37,8 @@ void refused(const std::string& yaml, const std::string& needle) {
 int main() {
   const std::string y = slurp(G1_SOURCE_DIR "/config/g1_23dof_p01.yaml");
   const auto c = g1::Config::parse(y);
-  CHECK(c.joints[0].name == "left_hip_pitch_joint" && c.joints[0].slot == 0 && c.joints[0].effort == 88.0);
-  CHECK(c.joints[0].kp == 40.179237365722656);
+  CHECK(c.joints[0].name == "left_hip_pitch_joint" && c.joints[0].slot == 0 && c.joints[0].effort == 139.0);
+  CHECK(c.joints[0].kp == 99.09842681884766 && c.joints[2].kp == 40.179237365722656);
   CHECK(c.joints[13].name == "left_shoulder_pitch_joint" && c.joints[13].slot == 15);
   CHECK(c.policy.obs_dim() == 546 && c.policy.act_dim() == 23 && c.policy.history == 5);
   CHECK(c.joints[c.policy.arm[0]].name == "waist_yaw_joint");

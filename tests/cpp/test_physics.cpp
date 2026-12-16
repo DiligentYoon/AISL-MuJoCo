@@ -184,7 +184,7 @@ void test_refuses_mismatch(const g1::Config& cfg) {
   c.timing.physics_dt = 0.001;
   refused(c, "timestep");
   c = cfg;
-  c.joints[0].effort = 139;
+  c.joints[0].effort = 88;
   refused(c, "torque range");
   c = cfg;
   c.joints[3].armature = 0.01;

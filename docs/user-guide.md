@@ -39,7 +39,7 @@ Trained policies and recorded training data are not published. Ask the maintaine
 | trained policy | `policies/agent_92000.onnx` | `g1_ctrl`; tests `test_ort_runner`, `test_policy`, `test_ctrl_cli`, `test_replay_log` | `bacdafe483ec76994277dc3cfb0b23632d7748aac8cb60c55222648599c261fb` |
 | recorded training samples | `tests/data/o2_samples.bin` | only `test_ort_runner`, `test_policy` | `9d3f9bb18d6c3d1da9abf6b995689f3cd2b6f1d4b389f74b7f3fde3d7840fe32` |
 
-`g1_ctrl` does not start without a policy file, and it refuses a file whose hash differs from the configuration. Everything else builds and runs without these files; tests that need them are reported as *Skipped*, not as passed. Both folders are ignored by git.
+The policy was trained with an earlier version of the [robot values](configuration.md#robot-version-and-policy). `g1_ctrl` does not start without a policy file, and it refuses a file whose hash differs from the configuration. Everything else builds and runs without these files; tests that need them are reported as *Skipped*, not as passed. Both folders are ignored by git.
 
 ## Viewer
 
