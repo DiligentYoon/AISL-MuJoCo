@@ -1,6 +1,8 @@
 # AGENTS.md — rules for coding agents
 
-C++17 / CMake framework for the Unitree G1 (23-DoF, `mode_machine` 4): a MuJoCo simulator and one controller shared by simulation and hardware. Start with `README.md`.
+Simulation and pre-deployment verification platform for the Unitree G1 (23-DoF, `mode_machine` 4), C++17 / CMake: the MuJoCo simulator `g1_sim` and the controller `g1_ctrl`, connected by the SDK2 / DDS messages of the real robot. Start with `README.md`; details are in `docs/`.
+
+The hardware mode in `g1_ctrl` is untested and not developed here; operation on a robot belongs to a separate repository.
 
 ## Hard boundaries
 - **Agents never run the hardware path.** Never start `g1_ctrl --mode hw`, not on loopback and not in a copy either; never touch the robot network, acquire control of the robot or send commands to it. People do all hardware steps. The only `--mode hw` command lines in this repository are the refusal cases of `tests/cpp/test_ctrl_cli.cpp`: each one ends in the argument parser, before any network is opened. Add no others.
