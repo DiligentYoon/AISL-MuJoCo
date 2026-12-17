@@ -15,14 +15,15 @@ constexpr const char* kGamepadKeyHelp =
 
 class VirtualGamepad {
  public:
-  // False: the key has no meaning here. A button key holds its buttons for 0.1 s and then releases them for 0.05 s; keys
-  // typed faster than that wait for their turn, so that no press is lost. A stick stays where it was put.
+  // False: the key has no meaning here. A button key holds its buttons for 0.1 s and then releases them for 0.05 s.
+  // Other button keys typed meanwhile wait for their turn, except that stop and Select go before f and r and cancel them.
+  // A stick stays where it was put.
   bool key(char c) {
     switch (c) {
       case 'f': press(kL2 | kUp); return true;
       case 'r': press(kR1 | kX); return true;
-      case ' ': press(kL2 | kB); return true;
-      case 'q': press(kSelect); return true;
+      case ' ': cancel_activations(), press(kStop); return true;
+      case 'q': cancel_activations(), press(kSelect); return true;
       case 'w': forward_ = std::min(forward_ + 1, kForwardSteps); return true;
       case 's': forward_ = std::max(forward_ - 1, -kForwardSteps); return true;
       case 'a': right_ = std::max(right_ - 1, -kRightSteps); return true;
@@ -52,13 +53,21 @@ class VirtualGamepad {
   }
 
  private:
-  enum : uint16_t { kR1 = 1 << 0, kSelect = 1 << 3, kL2 = 1 << 5, kB = 1 << 9, kX = 1 << 10, kUp = 1 << 12 };
+  enum : uint16_t { kR1 = 1 << 0, kSelect = 1 << 3, kL2 = 1 << 5, kB = 1 << 9, kX = 1 << 10, kUp = 1 << 12, kStop = kL2 | kB };
   static constexpr int kHeldMessages = 50, kReleasedMessages = 25;  // 0.1 s and 0.05 s
   // Steps from the centre to the end: one key is 0.1 m/s or 0.1 rad/s for a controller that maps the full stick to the
   // training range of the P01 policy (vx up to 1.5, wz up to 1).
   static constexpr int kForwardSteps = 15, kRightSteps = 10;
 
-  void press(int buttons) { presses_.push_back(static_cast<uint16_t>(buttons)); }
+  void press(int buttons) {
+    if (!presses_.empty() && presses_.back() == buttons) return;  // a key held down repeats itself
+    presses_.push_back(static_cast<uint16_t>(buttons));
+  }
+  void cancel_activations() {
+    const auto is_activation = [](uint16_t buttons) { return buttons != kStop && buttons != kSelect; };
+    if (!presses_.empty() && is_activation(presses_.front())) messages_ = 0;
+    presses_.erase(std::remove_if(presses_.begin(), presses_.end(), is_activation), presses_.end());
+  }
 
   std::deque<uint16_t> presses_;  // the first one is being sent
   int messages_ = 0;              // sent of it

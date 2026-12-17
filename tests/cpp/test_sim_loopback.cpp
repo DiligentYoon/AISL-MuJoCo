@@ -77,6 +77,13 @@ int main(int, char** argv) {
     CHECK(wait_until([&] { return remote()[2] == 0 && remote()[3] == 0; }, 1000));
     CHECK(wait_until([&] { return remote()[2] == 0x01 && remote()[3] == 0x04; }, 1000));
     CHECK(wait_until([&] { return remote()[2] == 0; }, 1000));
+    g.send("frfrfrfr ");  // a stop does not wait for them, and they do not come after it
+    CHECK(wait_until([&] { return remote()[2] == 0x20 && remote()[3] == 0x02; }, 50));
+    usleep(130000);
+    for (int i = 0; i < 60; ++i) {
+      CHECK(remote()[2] == 0);
+      usleep(5000);
+    }
     g.send("wwwwwaaaaa");  // 5 of 15 forward, 5 of 10 to the left
     CHECK(wait_until([&] { return stick(8) == -0.5f; }, 1000));
     CHECK_NEAR(stick(20), 1.0 / 3, 1e-6);
