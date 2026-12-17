@@ -118,7 +118,20 @@ With more than about 1.2 m of band the unsupported FixStand pose can lean forwar
 | `w` / `s` | vx ± 0.1 m/s | | |
 | `j` / `l` | wz ± 0.1 rad/s (left / right) | | |
 
-Keys act without Enter. Velocity keys stop at the limits of the training range and are ignored while a schedule is active. There is no joystick support in simulation.
+Keys act without Enter. Velocity keys stop at the limits of the training range and are ignored while a schedule is active.
+
+### Virtual gamepad
+
+For a controller that is operated with the wireless remote of the robot. `g1_sim --gamepad` turns keys of the simulator terminal (not of the viewer window) into the 40-byte remote packet in `LowState.wireless_remote`, as the robot sends it. Without the option these bytes are zero. The `g1_ctrl` of this repository does not use them in simulation.
+
+| Key | Remote | | Key | Remote |
+|---|---|---|---|---|
+| `f` | L2 + Up for 0.1 s | | `w` / `s` | left stick 1/15 forward / back |
+| `r` | R1 + X for 0.1 s | | `a` / `d` | right stick 1/10 left / right |
+| space | L2 + B for 0.1 s | | `c` | both sticks to the centre |
+| `q` | Select for 0.1 s | | | |
+
+The sticks stay where they were put. With a controller that maps the full stick to the training range of the P01 policy, one key is 0.1 m/s or 0.1 rad/s.
 
 ## Command-line options
 
@@ -131,6 +144,7 @@ Either program prints its options when it meets an unknown one, e.g. `./build/g1
 | `--init-state FILE` | one line `qpos,qvel` (59 numbers, MuJoCo order) |
 | `--hold-until-cmd` | physics frozen, `LowState` published, until the first valid `LowCmd` |
 | `--band on\|off` | virtual elastic band |
+| `--gamepad` | keys of the terminal operate a [virtual gamepad](#virtual-gamepad) |
 | `--band-schedule FILE` | lines `t,length` or `t,release` (simulation time in s, length in m); implies `--band on` |
 | `--duration SECONDS` | end after this wall-clock time |
 | `--log FILE`, `--config FILE`, `--scene FILE` | log, configuration, MuJoCo scene |

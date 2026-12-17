@@ -139,7 +139,7 @@ Keys act at once, without Enter, in the terminal that has the focus.
 | space | stop: back to damping | | |
 | `q` | damping for 2 s, then exit | | |
 
-`7`, `8` and `9` also work in the viewer window.
+`7`, `8` and `9` also work in the viewer window. For controllers that are operated with the wireless remote of the robot, `g1_sim --gamepad` offers a [virtual gamepad](docs/user-guide.md#virtual-gamepad).
 
 ## 6. Using Your Own Policy
 

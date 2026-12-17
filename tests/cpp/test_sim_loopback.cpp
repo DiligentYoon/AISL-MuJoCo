@@ -1,7 +1,8 @@
 // DEP-005: g1_sim over real DDS (domain 1, lo): rate, held start, refusal of bad commands, command effect,
-// command gap, fixed network.
+// command gap, fixed network, virtual gamepad.
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <thread>
 #include <unitree/robot/channel/channel_publisher.hpp>
 #include <unitree/robot/channel/channel_subscriber.hpp>
@@ -49,8 +50,46 @@ int main(int, char** argv) {
   static unitree::robot::ChannelPublisher<LowCmdMsg> pub(kLowCmdTopic);
   pub.InitChannel();
 
+  // virtual gamepad: keys become the packet of the remote in LowState, with a valid CRC
+  {
+    Process g(sim, {"--hold-until-cmd", "--gamepad"}, 30);
+    CHECK(wait_until([&] { return states.accepted() > 50; }, 5000));
+    const auto remote = [&] { return states.latest()->value.remote; };
+    const auto stick = [&](size_t offset) {
+      float v;
+      std::memcpy(&v, remote().data() + offset, sizeof v);
+      return v;
+    };
+    CHECK((remote() == std::array<uint8_t, 40>{}));
+    struct Chord {
+      const char* key;
+      uint8_t byte2, byte3;
+    };
+    for (const Chord& c : {Chord{"f", 0x20, 0x10}, Chord{"r", 0x01, 0x04}, Chord{" ", 0x20, 0x02}, Chord{"q", 0x08, 0x00}}) {
+      g.send(c.key);
+      CHECK(wait_until([&] { return remote()[2] == c.byte2 && remote()[3] == c.byte3; }, 1000));
+      const int64_t pressed = now_ns();
+      CHECK(wait_until([&] { return remote()[2] == 0 && remote()[3] == 0; }, 1000));
+      CHECK_NEAR(static_cast<double>(now_ns() - pressed) * 1e-9, 0.1, 0.03);
+    }
+    g.send("wwwwwaaaaa");  // 5 of 15 forward, 5 of 10 to the left
+    CHECK(wait_until([&] { return stick(8) == -0.5f; }, 1000));
+    CHECK_NEAR(stick(20), 1.0 / 3, 1e-6);
+    g.send(std::string(40, 'w') + std::string(40, 'd'));
+    CHECK(wait_until([&] { return stick(8) == 1.f; }, 1000));
+    CHECK(stick(20) == 1.f);  // ends at the full deflection
+    for (size_t i : {0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19, 24, 39}) CHECK(remote()[i] == 0);
+    g.send("c7x");  // '7' belongs to the band, which is off; 'x' has no meaning
+    CHECK(wait_until([&] { return remote() == std::array<uint8_t, 40>{}; }, 1000));
+    CHECK(states.reject_total() == 0);  // every one of these messages had the right CRC
+    CHECK(g.stop() == 0);
+    CHECK(g.text.find("length") == std::string::npos);  // the line a band key prints
+  }
+
   Process p(sim, {"--init", "training", "--hold-until-cmd", "--band", "on"}, 30);
-  CHECK(wait_until([&] { return states.accepted() > 50; }, 5000));
+  const uint32_t before = states.accepted();
+  CHECK(wait_until([&] { return states.accepted() > before + 50; }, 5000));
+  p.send("f");  // no gamepad without --gamepad
 
   // held: published at 500 Hz, physics not advancing
   const uint32_t n0 = states.accepted();
@@ -61,6 +100,7 @@ int main(int, char** argv) {
   CHECK(hz > 475 && hz < 525);
   CHECK(states.latest()->value.tick == 0 && states.reject_total() == 0);
   CHECK(states.latest()->value.mode_machine == 10);
+  CHECK((states.latest()->value.remote == std::array<uint8_t, 40>{}));
   for (const auto& j : cfg.joints) CHECK_NEAR(states.latest()->value.q[j.slot], j.q_default, 1e-6);
 
   // refused commands do not start the physics
