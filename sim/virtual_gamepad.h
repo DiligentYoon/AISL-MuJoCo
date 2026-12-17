@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 
 namespace g1 {
 
@@ -14,7 +15,8 @@ constexpr const char* kGamepadKeyHelp =
 
 class VirtualGamepad {
  public:
-  // False: the key has no meaning here. A button key holds its buttons for 0.1 s; a stick stays where it was put.
+  // False: the key has no meaning here. A button key holds its buttons for 0.1 s and then releases them for 0.05 s; keys
+  // typed faster than that wait for their turn, so that no press is lost. A stick stays where it was put.
   bool key(char c) {
     switch (c) {
       case 'f': press(kL2 | kUp); return true;
@@ -36,8 +38,11 @@ class VirtualGamepad {
 
   // The packet of the next LowState; to be called once per published message (500 Hz).
   std::array<uint8_t, 40> next_packet() {
-    const uint16_t buttons = messages_left_ > 0 ? buttons_ : uint16_t{0};
-    if (messages_left_ > 0) --messages_left_;
+    uint16_t buttons = 0;
+    if (!presses_.empty()) {
+      if (messages_ < kHeldMessages) buttons = presses_.front();
+      if (++messages_ == kHeldMessages + kReleasedMessages) presses_.pop_front(), messages_ = 0;
+    }
     const float ly = left_y(), rx = right_x();
     std::array<uint8_t, 40> packet{};
     std::memcpy(packet.data() + 2, &buttons, sizeof buttons);
@@ -48,18 +53,15 @@ class VirtualGamepad {
 
  private:
   enum : uint16_t { kR1 = 1 << 0, kSelect = 1 << 3, kL2 = 1 << 5, kB = 1 << 9, kX = 1 << 10, kUp = 1 << 12 };
-  static constexpr int kPressMessages = 50;  // 0.1 s
+  static constexpr int kHeldMessages = 50, kReleasedMessages = 25;  // 0.1 s and 0.05 s
   // Steps from the centre to the end: one key is 0.1 m/s or 0.1 rad/s for a controller that maps the full stick to the
   // training range of the P01 policy (vx up to 1.5, wz up to 1).
   static constexpr int kForwardSteps = 15, kRightSteps = 10;
 
-  void press(int buttons) {
-    buttons_ = static_cast<uint16_t>(buttons);
-    messages_left_ = kPressMessages;
-  }
+  void press(int buttons) { presses_.push_back(static_cast<uint16_t>(buttons)); }
 
-  uint16_t buttons_ = 0;
-  int messages_left_ = 0;
+  std::deque<uint16_t> presses_;  // the first one is being sent
+  int messages_ = 0;              // sent of it
   int forward_ = 0, right_ = 0;
 };
 

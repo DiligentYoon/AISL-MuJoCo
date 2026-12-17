@@ -72,6 +72,11 @@ int main(int, char** argv) {
       CHECK(wait_until([&] { return remote()[2] == 0 && remote()[3] == 0; }, 1000));
       CHECK_NEAR(static_cast<double>(now_ns() - pressed) * 1e-9, 0.1, 0.03);
     }
+    g.send(" r");  // both presses arrive, one after the other
+    CHECK(wait_until([&] { return remote()[2] == 0x20 && remote()[3] == 0x02; }, 1000));
+    CHECK(wait_until([&] { return remote()[2] == 0 && remote()[3] == 0; }, 1000));
+    CHECK(wait_until([&] { return remote()[2] == 0x01 && remote()[3] == 0x04; }, 1000));
+    CHECK(wait_until([&] { return remote()[2] == 0; }, 1000));
     g.send("wwwwwaaaaa");  // 5 of 15 forward, 5 of 10 to the left
     CHECK(wait_until([&] { return stick(8) == -0.5f; }, 1000));
     CHECK_NEAR(stick(20), 1.0 / 3, 1e-6);

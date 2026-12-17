@@ -131,7 +131,7 @@ For a controller that is operated with the wireless remote of the robot. `g1_sim
 | space | L2 + B for 0.1 s | | `c` | both sticks to the centre |
 | `q` | Select for 0.1 s | | | |
 
-The sticks stay where they were put. With a controller that maps the full stick to the training range of the P01 policy, one key is 0.1 m/s or 0.1 rad/s.
+Buttons typed in quick succession are pressed one after the other. The sticks stay where they were put. With a controller that maps the full stick to the training range of the P01 policy, one key is 0.1 m/s or 0.1 rad/s.
 
 ## Command-line options
 
