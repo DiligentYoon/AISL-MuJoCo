@@ -53,7 +53,7 @@ int main() {
   CHECK(g1::Config::load(tmp).policy.onnx == "/elsewhere/p.onnx");
   std::remove(tmp.c_str());
 
-  refused(replaced(y, "mode_machine: 4", "mode_machine: 5"), "mode_machine");
+  refused(replaced(y, "mode_machine: 10", "mode_machine: 4"), "mode_machine");
   refused(replaced(y, "mode_pr: 0", "mode_pr: 1"), "mode_pr");
   refused(replaced(y, "decimation: 5", "decimation: 4"), "decimation");
   // a self-consistent change of all rates is still refused

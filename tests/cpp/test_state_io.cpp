@@ -17,7 +17,7 @@ namespace {
 RobotState sample_state() {
   RobotState s;
   s.tick = 123456;
-  s.mode_machine = 4;
+  s.mode_machine = 10;
   for (int i = 0; i < kSlots; ++i) {
     const auto f = static_cast<float>(i);
     s.q[i] = 0.1f * f, s.dq[i] = -0.2f * f, s.tau_est[i] = 1 + f, s.motor_err[i] = 100u + i;
@@ -110,14 +110,14 @@ int main() {
   const LowCmdMsg mc = encode(c);
 
   // fixed HG wire positions: slot i is motor i; quaternion w first
-  CHECK(mc.mode_machine() == 4 && mc.mode_pr() == 0 && mc.motor_cmd()[15].q() == c.q[15] && mc.motor_cmd()[26].kp() == c.kp[26]);
+  CHECK(mc.mode_machine() == 10 && mc.mode_pr() == 0 && mc.motor_cmd()[15].q() == c.q[15] && mc.motor_cmd()[26].kp() == c.kp[26]);
   CHECK(ms.motor_state()[6].q() == s.q[6] && ms.imu_state().quaternion()[0] == 0.5f && ms.imu_state().quaternion()[1] == -0.5f);
   for (int i = kSlots; i < 35; ++i) CHECK(mc.motor_cmd()[i].mode() == 0 && mc.motor_cmd()[i].kp() == 0);
 
   RobotState s2;
   CHECK(decode(ms, s2) == Reject::kNone);
   CHECK(s2.tick == s.tick && s2.q == s.q && s2.dq == s.dq && s2.tau_est == s.tau_est && s2.motor_err == s.motor_err);
-  CHECK(s2.quat_wxyz == s.quat_wxyz && s2.gyro == s.gyro && s2.acc == s.acc && s2.remote == s.remote && s2.mode_machine == 4);
+  CHECK(s2.quat_wxyz == s.quat_wxyz && s2.gyro == s.gyro && s2.acc == s.acc && s2.remote == s.remote && s2.mode_machine == 10);
   JointCommand c2;
   CHECK(decode(mc, c2) == Reject::kNone);
   for (int i = 0; i < kSlots; ++i) {
@@ -134,7 +134,7 @@ int main() {
   using S = LowStateMsg;
   using C = LowCmdMsg;
   corrupted<S, RobotState>(ms, [](S& m) { m.version()[1] ^= 1; }, "version");
-  corrupted<S, RobotState>(ms, [](S& m) { m.mode_machine(5); }, "mode_machine");
+  corrupted<S, RobotState>(ms, [](S& m) { m.mode_machine(4); }, "mode_machine");
   corrupted<S, RobotState>(ms, [](S& m) { m.tick(m.tick() + 1); }, "tick");
   corrupted<S, RobotState>(ms, [](S& m) { m.imu_state().quaternion()[2] += 0.01f; }, "quat");
   corrupted<S, RobotState>(ms, [](S& m) { m.imu_state().gyroscope()[2] += 0.01f; }, "gyro");
@@ -154,7 +154,7 @@ int main() {
   corrupted<C, JointCommand>(LowCmdMsg(), [](C&) {}, "default message");
   corrupted<S, RobotState>(LowStateMsg(), [](S&) {}, "default message");
 
-  invalid<S, RobotState>(ms, [](S& m) { m.mode_machine(5); }, Reject::kBadModeMachine);
+  invalid<S, RobotState>(ms, [](S& m) { m.mode_machine(4); }, Reject::kBadModeMachine);
   invalid<S, RobotState>(ms, [](S& m) { m.mode_pr(1); }, Reject::kBadModePr);
   invalid<S, RobotState>(ms, [&](S& m) { m.motor_state()[28].q(nan); }, Reject::kNotFinite);
   invalid<S, RobotState>(ms, [&](S& m) { m.motor_state()[0].dq(inf); }, Reject::kNotFinite);
@@ -171,7 +171,7 @@ int main() {
   invalid<S, RobotState>(ms, [](S& m) { m.imu_state().quaternion({0, 0, 0, 0}); }, Reject::kQuaternion);
   invalid<S, RobotState>(ms, [](S& m) { m.imu_state().quaternion({0.89f, 0, 0, 0}); }, Reject::kQuaternion);
   invalid<S, RobotState>(ms, [](S& m) { m.imu_state().quaternion({0, 1.11f, 0, 0}); }, Reject::kQuaternion);
-  invalid<C, JointCommand>(mc, [](C& m) { m.mode_machine(0); }, Reject::kBadModeMachine);
+  invalid<C, JointCommand>(mc, [](C& m) { m.mode_machine(4); }, Reject::kBadModeMachine);
   invalid<C, JointCommand>(mc, [](C& m) { m.mode_pr(1); }, Reject::kBadModePr);
   invalid<C, JointCommand>(mc, [&](C& m) { m.motor_cmd()[28].kp(nan); }, Reject::kNotFinite);
   invalid<C, JointCommand>(mc, [&](C& m) { m.motor_cmd()[0].q(inf); }, Reject::kNotFinite);

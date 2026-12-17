@@ -60,7 +60,7 @@ int main(int, char** argv) {
   std::printf("LowState rate while held: %.1f Hz\n", hz);
   CHECK(hz > 475 && hz < 525);
   CHECK(states.latest()->value.tick == 0 && states.reject_total() == 0);
-  CHECK(states.latest()->value.mode_machine == 4);
+  CHECK(states.latest()->value.mode_machine == 10);
   for (const auto& j : cfg.joints) CHECK_NEAR(states.latest()->value.q[j.slot], j.q_default, 1e-6);
 
   // refused commands do not start the physics

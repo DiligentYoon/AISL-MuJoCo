@@ -42,7 +42,7 @@
 
 - Messages `unitree_hg` `LowState_` and `LowCmd_` on the topics `rt/lowstate` and `rt/lowcmd`, through Unitree SDK2 and its CycloneDDS.
 - **Simulation uses DDS domain 1 on the interface `lo`.** These are compiled constants (`common/sim_network.h`); no option, file or environment variable changes them.
-- A received message is used only if its CRC matches, `mode_machine` is 4 (G1 23-DoF), `mode_pr` is 0 (ankle pitch/roll), every float is finite, also in unused motor slots, and, for `LowState`, the norm of the IMU quaternion is between 0.9 and 1.1. Rejected messages are counted by reason.
+- A received message is used only if its CRC matches, `mode_machine` is 10 (G1 23-DoF, model `g1_23dof_mode_10`), `mode_pr` is 0 (ankle pitch/roll), every float is finite, also in unused motor slots, and, for `LowState`, the norm of the IMU quaternion is between 0.9 and 1.1. Rejected messages are counted by reason.
 - The CRC is the SDK's. Padding bytes, whose value C++ leaves undefined, count as zero on both sides. Whether the robot's firmware does the same is unknown.
 - Both programs take quaternions as (w, x, y, z), world from body. For the real robot this is an assumption.
 - The six motor slots that the 23-DoF robot does not have (13, 14, 20, 21, 27, 28) are always sent with mode 0 and zeros.
@@ -147,7 +147,7 @@ Comments that cite `IMPL.md`, `DEP-…`, `D…` or `O…` refer to the design re
 | Stop | space, `q` | the code also maps L2 + B of the wireless remote to a stop |
 | Support | elastic band | gantry, operated by people |
 
-- `mode_machine` must be 4; any other value makes every `LowState` invalid and arming impossible. The current hip-pitch values are those of a robot that reports 10, see [Robot version and policy](configuration.md#robot-version-and-policy): **do not use them on a `mode_machine` 4 robot**; the check does not prevent that.
+- `mode_machine` must be 10, the type that the hip-pitch values belong to, see [Robot version and policy](configuration.md#robot-version-and-policy); any other value, also 4, makes every `LowState` invalid and arming impossible. The check compares one number: it confirms neither the gains nor the policy, and passing it is **not** a clearance to run on a robot.
 - The program never releases the motion service itself; a person has to do that.
 - Observation, policy, state machine and the transitions Passive → FixStand → RL are the same code as in simulation.
 

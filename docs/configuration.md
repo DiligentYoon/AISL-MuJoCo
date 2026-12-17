@@ -61,6 +61,7 @@ Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have
 |---|---|---|
 | Training environment | AISL-RL `19f6cf2` | AISL-RL `e0d07e1` |
 | Export in `config/source/` | `o2_E006_spec.json` | `o2_E008_spec.json` |
+| `mode_machine` in the messages | 4 | 10 |
 | Hip pitch, left and right: Kp, Kd | 40.18, 2.558 | 99.10, 6.309 |
 | … torque limit [N·m], armature [kg·m²] | 88, 0.01018 | 139, 0.02510 |
 | … velocity limit [rad/s], recorded only | 32 | 20 |
@@ -68,7 +69,7 @@ Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have
 
 Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. **Both policies have the same file name** (it is the number of training steps); only the hash tells them apart, and each version of the configuration accepts only its own. To use the earlier policy, check out the tag `v0.1.0-sim2sim`: with the current robot values it would load after a change of the hash, but such a run validates neither the robot model nor the policy.
 
-The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. The messages here still use 4 in both programs; that has no effect in simulation, but it must be settled before these values are used on a robot.
+The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. Both programs here send 10 and reject every other value. The number identifies the robot; neither the physics nor the policy uses it.
 
 ## How the policy file is checked
 
