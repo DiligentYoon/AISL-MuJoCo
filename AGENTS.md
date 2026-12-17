@@ -1,6 +1,6 @@
 # AGENTS.md — rules for coding agents
 
-Simulation and pre-deployment verification platform for the Unitree G1 (23-DoF, `mode_machine` 4), C++17 / CMake: the MuJoCo simulator `g1_sim` and the controller `g1_ctrl`, connected by the SDK2 / DDS messages of the real robot. Start with `README.md`; details are in `docs/`.
+Simulation and pre-deployment verification platform for the Unitree G1 (23-DoF, `mode_machine` 10), C++17 / CMake: the MuJoCo simulator `g1_sim` and the controller `g1_ctrl`, connected by the SDK2 / DDS messages of the real robot. Start with `README.md`; details are in `docs/`.
 
 The hardware mode in `g1_ctrl` is untested and not developed here; operation on a robot belongs to a separate repository.
 

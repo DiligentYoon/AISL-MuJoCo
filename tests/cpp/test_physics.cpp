@@ -60,7 +60,7 @@ void test_pd_and_extraction(const g1::Config& cfg) {
     const g1::RobotState s = p.step(&cmd);
 
     CHECK_NEAR(d->time - t0, 0.002, 1e-12);
-    CHECK(s.tick == static_cast<uint32_t>(k) && s.mode_machine == 4 && s.mode_pr == 0);
+    CHECK(s.tick == static_cast<uint32_t>(k) && s.mode_machine == 10 && s.mode_pr == 0);
     // reference evaluation of state k under the torque computed here
     mju_copy(ref->qpos, qpos.data(), m->nq);
     mju_copy(ref->qvel, qvel.data(), m->nv);

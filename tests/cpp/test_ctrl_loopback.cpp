@@ -23,7 +23,7 @@ struct TestPolicy : Policy {
   }
   std::array<float, kJoints> act(const RobotState& s, const VelocityCommand& c) override {
     ++calls;
-    if (s.mode_pr != 0 || s.mode_machine != 4 || s.tick > 4'000'000'000u) ++bad_state;
+    if (s.mode_pr != 0 || s.mode_machine != 10 || s.tick > 4'000'000'000u) ++bad_state;
     if (mode == 1) throw std::runtime_error("test failure");
     if (mode == 2) usleep(60'000);
     if (mode == 4 || mode == 5) {  // an inference that ends long after its epoch; its result must never be used
@@ -200,7 +200,7 @@ int main(int, char** argv) {
   static std::atomic<bool> feeding{true};
   RobotState still;
   still.quat_wxyz = {1, 0, 0, 0};
-  still.mode_machine = 4;
+  still.mode_machine = 10;
   std::thread feeder([&] { while (feeding) fake_state.Write(encode(still)), usleep(2000); });
   opt.entry = Entry::kRl;
   policy->release = false;

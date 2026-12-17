@@ -99,7 +99,7 @@ Config Config::parse(const std::string& yaml_text) {
   const auto robot = section(root, "robot", {"name", "mode_machine", "mode_pr"});
   c.mode_machine = integer(robot["mode_machine"], "robot.mode_machine");
   c.mode_pr = integer(robot["mode_pr"], "robot.mode_pr");
-  expect(c.mode_machine == 4, "robot.mode_machine must be 4 (G1 23-DoF)");
+  expect(c.mode_machine == 10, "robot.mode_machine must be 10 (G1 23-DoF, g1_23dof_mode_10)");
   expect(c.mode_pr == 0, "robot.mode_pr must be 0 (PR ankles)");
   c.hw_domain = integer(section(root, "hw", {"domain"})["domain"], "hw.domain");
   expect(c.hw_domain == 0, "hw.domain must be 0");
