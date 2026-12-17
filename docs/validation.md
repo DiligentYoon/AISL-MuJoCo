@@ -92,5 +92,6 @@ On 2026-12-16, on one Ubuntu 24.04 workstation, with the first version of this r
 | Current robot values and their policy (`ad6aa14`): clean build and `ctest` with both files | run: 13/13 tests pass |
 | Same: phase A with all 10 commands and initial states 0–2 (30 of 100 episodes, `--seeds 0,1,2`), phase B complete (5 episodes), `replay_log.py` on all 35 | run; reduced, **not** the full protocol; results are not published |
 | Same: full phase A | **not completed**: a first run was stopped after 8 episodes to save time and is not evaluated; the 30 episodes above are a new run. The other 70 episodes are not validated |
+| `mode_machine` 10 in the messages (`454b4e2`, 2026-12-17): clean build and `ctest` with both files; 1 episode of phase A, 1 of phase B, `replay_log.py` on both | run: 13/13 tests pass, no message rejected; a functional check, not a validation |
 | Policy replacement B and C with another policy | **not run** |
 | Hardware mode, anything on a robot | **not run** |
