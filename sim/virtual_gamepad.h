@@ -11,7 +11,7 @@
 namespace g1 {
 
 constexpr const char* kGamepadKeyHelp =
-    "gamepad keys: f L2+Up | r R1+X | space L2+B | q Select | w/s left stick forward/back | a/d right stick left/right | c sticks to the centre";
+    "gamepad keys: f L2+Up | r R1+X | space emergency stop (L2+F1+B) | q Select | w/s left stick forward/back | a/d right stick left/right | c sticks to the centre";
 
 class VirtualGamepad {
  public:
@@ -53,7 +53,8 @@ class VirtualGamepad {
   }
 
  private:
-  enum : uint16_t { kR1 = 1 << 0, kSelect = 1 << 3, kL2 = 1 << 5, kB = 1 << 9, kX = 1 << 10, kUp = 1 << 12, kStop = kL2 | kB };
+  enum : uint16_t { kR1 = 1 << 0, kSelect = 1 << 3, kL2 = 1 << 5, kF1 = 1 << 6, kB = 1 << 9, kX = 1 << 10, kUp = 1 << 12,
+                    kStop = kL2 | kF1 | kB };  // the emergency stop button of the remote arrives as L2 + F1 + B
   static constexpr int kHeldMessages = 50, kReleasedMessages = 25;  // 0.1 s and 0.05 s
   // Steps from the centre to the end: one key is 0.1 m/s or 0.1 rad/s for a controller that maps the full stick to the
   // training range of the P01 policy (vx up to 1.5, wz up to 1).

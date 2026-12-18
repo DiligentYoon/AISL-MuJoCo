@@ -128,7 +128,7 @@ For a controller that is operated with the wireless remote of the robot. `g1_sim
 |---|---|---|---|---|
 | `f` | L2 + Up for 0.1 s | | `w` / `s` | left stick 1/15 forward / back |
 | `r` | R1 + X for 0.1 s | | `a` / `d` | right stick 1/10 left / right |
-| space | L2 + B for 0.1 s | | `c` | both sticks to the centre |
+| space | emergency stop button (L2 + F1 + B) for 0.1 s | | `c` | both sticks to the centre |
 | `q` | Select for 0.1 s | | | |
 
 Buttons typed in quick succession are pressed one after the other; space and `q` go first and cancel waiting `f` and `r`. The sticks stay where they were put. With a controller that maps the full stick to the training range of the P01 policy, one key is 0.1 m/s or 0.1 rad/s.

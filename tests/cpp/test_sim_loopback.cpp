@@ -65,7 +65,7 @@ int main(int, char** argv) {
       const char* key;
       uint8_t byte2, byte3;
     };
-    for (const Chord& c : {Chord{"f", 0x20, 0x10}, Chord{"r", 0x01, 0x04}, Chord{" ", 0x20, 0x02}, Chord{"q", 0x08, 0x00}}) {
+    for (const Chord& c : {Chord{"f", 0x20, 0x10}, Chord{"r", 0x01, 0x04}, Chord{" ", 0x60, 0x02}, Chord{"q", 0x08, 0x00}}) {
       g.send(c.key);
       CHECK(wait_until([&] { return remote()[2] == c.byte2 && remote()[3] == c.byte3; }, 1000));
       const int64_t pressed = now_ns();
@@ -73,12 +73,12 @@ int main(int, char** argv) {
       CHECK_NEAR(static_cast<double>(now_ns() - pressed) * 1e-9, 0.1, 0.03);
     }
     g.send(" r");  // both presses arrive, one after the other
-    CHECK(wait_until([&] { return remote()[2] == 0x20 && remote()[3] == 0x02; }, 1000));
+    CHECK(wait_until([&] { return remote()[2] == 0x60 && remote()[3] == 0x02; }, 1000));
     CHECK(wait_until([&] { return remote()[2] == 0 && remote()[3] == 0; }, 1000));
     CHECK(wait_until([&] { return remote()[2] == 0x01 && remote()[3] == 0x04; }, 1000));
     CHECK(wait_until([&] { return remote()[2] == 0; }, 1000));
     g.send("frfrfrfr ");  // a stop does not wait for them, and they do not come after it
-    CHECK(wait_until([&] { return remote()[2] == 0x20 && remote()[3] == 0x02; }, 50));
+    CHECK(wait_until([&] { return remote()[2] == 0x60 && remote()[3] == 0x02; }, 50));
     usleep(130000);
     for (int i = 0; i < 60; ++i) {
       CHECK(remote()[2] == 0);
