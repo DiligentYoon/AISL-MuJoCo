@@ -69,6 +69,16 @@ if(G1_VIEWER)
   target_link_libraries(g1_sim PRIVATE mj_simulate)
 endif()
 
+# Video recording (g1_sim --record): offscreen rendering through the system's EGL; ffmpeg encodes at run time.
+find_library(G1_EGL_LIBRARY NAMES EGL libEGL.so.1)
+if(G1_EGL_LIBRARY)
+  target_sources(g1_sim PRIVATE sim/recorder.cpp)
+  target_compile_definitions(g1_sim PRIVATE G1_WITH_RECORDER)
+  target_link_libraries(g1_sim PRIVATE ${G1_EGL_LIBRARY})
+else()
+  message(STATUS "libEGL not found: g1_sim is built without --record")
+endif()
+
 add_library(g1_ctrl_core STATIC ctrl/fsm.cpp ctrl/command.cpp ctrl/input.cpp ctrl/controller.cpp)
 target_link_libraries(g1_ctrl_core PUBLIC g1_io PRIVATE g1_warnings)
 
@@ -99,6 +109,20 @@ set_target_properties(test_fsm PROPERTIES CXX_STANDARD 20)  # designated initial
 g1_test(test_state_io 20 SRC tests/cpp/test_state_io.cpp LIBS g1_io)
 # real DDS on domain 1 / lo: one such test at a time
 g1_test(test_sim_loopback 60 SRC tests/cpp/test_sim_loopback.cpp LIBS g1_io ARGS $<TARGET_FILE:g1_sim>)
+# the video checks need ffmpeg with libx264, ffprobe to read the result back, and Mesa's EGL vendor for rendering on the
+# CPU; without them test_sim_loopback runs without the video checks
+find_program(G1_FFMPEG ffmpeg)
+find_program(G1_FFPROBE ffprobe)
+get_filename_component(G1_FFMPEG_NAME "${G1_FFMPEG}" NAME)
+if(G1_FFMPEG_NAME STREQUAL "ffmpeg")  # g1_sim runs the program named ffmpeg on PATH
+  execute_process(COMMAND ${G1_FFMPEG} -hide_banner -encoders OUTPUT_VARIABLE G1_FFMPEG_ENCODERS ERROR_QUIET)
+endif()
+set(G1_MESA_EGL_VENDOR /usr/share/glvnd/egl_vendor.d/50_mesa.json)
+if(G1_EGL_LIBRARY AND G1_FFPROBE AND EXISTS ${G1_MESA_EGL_VENDOR}
+   AND G1_FFMPEG_ENCODERS MATCHES "\n V[A-Z.]+ libx264 ")  # the encoder row, not libx264rgb
+  target_compile_definitions(test_sim_loopback PRIVATE G1_TEST_VIDEO G1_FFMPEG="${G1_FFMPEG}" G1_FFPROBE="${G1_FFPROBE}"
+                             G1_MESA_EGL_VENDOR="${G1_MESA_EGL_VENDOR}")
+endif()
 g1_test(test_ctrl_loopback 110 SRC tests/cpp/test_ctrl_loopback.cpp LIBS g1_ctrl_core ARGS $<TARGET_FILE:g1_sim>)
 set(CTRL_LOG ${CMAKE_BINARY_DIR}/test_ctrl_cli_log.csv)
 g1_test(test_ctrl_cli 90 SRC tests/cpp/test_ctrl_cli.cpp LIBS g1_common ARGS $<TARGET_FILE:g1_ctrl> $<TARGET_FILE:g1_sim> ${CTRL_LOG})

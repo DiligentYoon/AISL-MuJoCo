@@ -2,10 +2,13 @@
 
 MuJoCo simulation of the Unitree G1 23-DoF for testing an ONNX locomotion policy through the same SDK2 / DDS interface that the real robot uses.
 
-<p align="center">
-  <img src="docs/images/g1_walking.png" width="560" alt="Unitree G1 walking in the MuJoCo viewer under the control of an ONNX policy">
-  <br><em>An ONNX policy walking the G1 in <code>g1_sim --viewer</code>.</em>
-</p>
+<div align="center">
+
+| Isaac Lab | MuJoCo |
+|:---:|:---:|
+| <img src="docs/images/isaaclab.gif" width="400" alt="Unitree G1 walking in Isaac Lab"> | <img src="docs/images/mujoco.gif" width="400" alt="Unitree G1 walking in g1_sim under the control of the ONNX policy"> |
+
+</div>
 
 Two programs run side by side, as robot and controller do:
 
@@ -19,7 +22,7 @@ Two programs run side by side, as robot and controller do:
 - ONNX Runtime policy at 100 Hz with observation history; each target is held for five 500 Hz commands
 - FixStand / RL / Passive modes with start checks and fault handling
 - Virtual elastic band in place of a gantry, and a virtual gamepad
-- Headless or with MuJoCo's viewer
+- Headless or with MuJoCo's viewer; video of a run as MP4
 - Logs, an independent replay of every policy step, and a validation runner
 
 ## Documentation
@@ -141,7 +144,7 @@ FixStand does not balance the robot, and Passive does not hold it up. There is n
 ## Repository Structure
 
 ```text
-sim/          g1_sim: physics, PD law, band, viewer, MuJoCo model
+sim/          g1_sim: physics, PD law, band, viewer, video, MuJoCo model
 ctrl/         g1_ctrl: state machine, control and policy threads, observation, ONNX
 common/       configuration loader, DDS messages and CRC, shared types
 config/       configuration, training exports, validation protocol
