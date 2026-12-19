@@ -32,7 +32,7 @@ inline int g_checks = 0;
 // The policy is not in the repository. Without them ctest reports "Skipped", never "Passed".
 inline void need_file(const std::string& path) {
   if (std::filesystem::exists(path)) return;  // an unreadable file is a failure of the test, not a reason to skip
-  std::printf("NOT RUN: %s is missing (README section 4)\n", path.c_str());
+  std::printf("NOT RUN: %s is missing (docs/user-guide.md, section 2)\n", path.c_str());
   std::exit(g_failures ? 1 : 77);
 }
 

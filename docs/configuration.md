@@ -1,29 +1,27 @@
-# Configuration and policy replacement
+# Configuration and Policy
 
-- [Configuration file](#configuration-file) · [Joint table](#joint-table) · [Robot version and policy](#robot-version-and-policy) · [How the policy file is checked](#how-the-policy-file-is-checked)
-- [Use another policy](#use-another-policy): [A new checkpoint](#a-same-environment-new-checkpoint) · [B other values](#b-same-observation-structure-different-values) · [C another structure](#c-another-policy-structure)
+## 1. Configuration File
 
-*P01* is the project's name for the training task: nominal velocity tracking. Which policy file belongs to which robot version: [below](#robot-version-and-policy).
+Both programs read `config/g1_23dof_p01.yaml` and stop at start-up on an unknown, missing or inconsistent entry. The file is generated from an export of the training environment: make a copy instead of editing it, and pass the copy to **both** programs with `--config`. If only the policy file differs, the controller alone is enough.
 
-## Configuration file
+| Entry | Meaning |
+|---|---|
+| `policy.onnx` | policy file; a relative path starts at the folder of the configuration file |
+| `policy.input`, `policy.output`, `policy.obs`, `policy.act` | tensor names and sizes |
+| `policy.order` | joint names in the order of the network, per agent |
+| `policy.history`, `policy.phase_period_s`, `policy.action_scale` | 5 previous frames, 1 s, 0.5 |
+| `policy.command` | allowed velocity ranges: vx 0…1.5 m/s, vy 0, wz −1…1 rad/s |
+| `joints[].slot` | motor slot in `LowCmd` / `LowState` |
+| `joints[].q_default` | default pose: FixStand target and zero of observation and action |
+| `joints[].kp`, `kd` | gains in FixStand and RL |
+| `joints[].effort`, `armature` | torque limit and rotor inertia; must equal the MJCF model |
+| `timing` | `physics_dt` and `ctrl_dt` 0.002 s, `decimation` 5, `policy_dt` 0.01 s, `state_timeout` 0.02 s |
+| `fsm` | Passive damping `kd` 3, FixStand duration 3 s, exit damping 2 s |
 
-Everything is in `config/g1_23dof_p01.yaml`; unknown, missing or inconsistent entries stop both programs at start-up. The file is generated from an export of the training environment, so make a copy instead of editing it. `g1_ctrl` checks tensor names and sizes against the ONNX file. `g1_sim` checks the model's time step and, by joint name, its joints, motors, sensors, torque limits and armature. These checks do not prove that a configuration fits a policy: gains, default pose, joint order of the policy and observation content cannot be checked this way. Pass the copy to **both** programs with `--config`; if only the policy file differs, the controller alone is enough.
+`g1_ctrl` checks tensor names and sizes against the ONNX file. `g1_sim` checks the model's time step and, by joint name, its joints, motors, sensors, torque limits and armature. Gains, default pose, joint order and observation content cannot be checked this way: they must come from the training of the policy.
 
-| Entry | Meaning | Also compiled in? |
-|---|---|---|
-| `policy.onnx` | policy file | |
-| `policy.input`, `policy.output`, `policy.obs`, `policy.act` | tensor names and sizes (float32, `[batch, n]`) | |
-| `policy.order` | joint names in the order of the network, per agent | |
-| `policy.history`, `policy.phase_period_s`, `policy.action_scale` | 5 frames, 1 s, 0.5 | frame layout: `obs_builder.cpp` |
-| `policy.command` | allowed velocity ranges | |
-| `joints[].slot` | motor slot in `LowCmd`/`LowState` | yes, name ↔ slot table in `config.cpp` |
-| `joints[].q_default` | default pose: FixStand target and zero of observation and action | also in the MJCF keyframe |
-| `joints[].kp, kd` | gains in FixStand and RL | |
-| `joints[].effort, armature` | torque limit and rotor inertia | must equal the MJCF, checked |
-| `timing` | `physics_dt` and `ctrl_dt` 0.002 s, `decimation` 5, `policy_dt` 0.01 s, `state_timeout` 0.02 s | rates yes |
-| `fsm` | Passive damping, FixStand duration, exit damping | |
+## 2. Joint Table
 
-## Joint table
 
 Values of `config/g1_23dof_p01.yaml`, rounded here; the file holds the unrounded training values. *Slot* is the index in `LowState` / `LowCmd`, *policy* the position in the network's arm or leg part (the output holds the 11 arm values, then the 12 leg values).
 
@@ -53,67 +51,84 @@ Values of `config/g1_23dof_p01.yaml`, rounded here; the file holds the unrounded
 | `right_elbow_joint` | 25 | arm 8 | 1.3090 | 14.25 | 0.907 | 25 | 0.00361 |
 | `right_wrist_roll_joint` | 26 | arm 10 | 0.0000 | 14.25 | 0.907 | 25 | 0.00361 |
 
-Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have no motor on this robot; they are sent with mode 0 and zeros. The joint ↔ slot assignment follows the motor order of `g1_23dof.xml` in unitree_mujoco. It is confirmed in simulation only.
+Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have no motor on this robot; they are sent with mode 0 and zeros. The joint ↔ slot assignment follows the motor order of `g1_23dof.xml` in unitree_mujoco.
 
-## Robot version and policy
+## 3. Policy File
 
-| | `v0.1.0-sim2sim` | now |
-|---|---|---|
-| Training environment | AISL-RL `19f6cf2` | AISL-RL `e0d07e1` |
-| Export in `config/source/` | `o2_E006_spec.json` | `o2_E008_spec.json` |
-| `mode_machine` in the messages | 4 | 10 |
-| Hip pitch, left and right: Kp, Kd | 40.18, 2.558 | 99.10, 6.309 |
-| … torque limit [N·m], armature [kg·m²] | 88, 0.01018 | 139, 0.02510 |
-| … velocity limit [rad/s], recorded only | 32 | 20 |
-| Policy trained with these values | `agent_92000.onnx`, sha256 `bacdafe4…` | `agent_92000.onnx`, sha256 `753b334b…` |
+| Tensor | Name | Shape | Type |
+|---|---|---|---|
+| Input | `observations` | `[1, 546]` (batch 1 or dynamic) | float32 |
+| Output | `actions` | `[1, 23]` | float32 |
 
-Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. **Both policies have the same file name** (it is the number of training steps); only the sha256 tells them apart, and the controller does not check it. To use the earlier policy, check out the tag `v0.1.0-sim2sim`: with the current robot values it would load, but such a run validates neither the robot model nor the policy.
+`g1_ctrl` refuses to start unless the file has exactly this one input and one output, with the names and sizes of the configuration. It then runs the network once. The file itself is not compared with the training: which policy is loaded is the user's responsibility.
 
-The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. `g1_sim` sends 10 and rejects a `LowCmd` with any other value; `g1_ctrl` sends back what it receives. The number identifies the robot; neither the physics nor the policy uses it.
+## 4. Observation and Action
 
-## How the policy file is checked
+The network contains two agents with one shared actor: *arm* (11 joints: waist yaw and arms) and *leg* (12 joints). Per agent, one frame is
 
-`g1_ctrl` refuses to start unless there is one input and one output, both `float32` with a batch size of 1 or dynamic, and their names and sizes match `policy.input`, `policy.output`, `policy.obs` and `policy.act`. It then runs the network once. The file is not compared with the training: which policy is loaded is the user's responsibility.
+1. base angular velocity (3)
+2. projected gravity (3)
+3. velocity command vx, vy, wz (3)
+4. gait phase: sin 2πφ, cos 2πφ (2)
+5. joint position offset `q − q_default`
+6. joint velocity
+7. previous raw action
 
-`robot.name` is only information.
+| | Joints | Frame | Frames | Input |
+|---|---|---|---|---|
+| arm | 11 | 44 | 6 | 264 |
+| leg | 12 | 47 | 6 | 282 |
 
-A relative `policy.onnx` starts at the folder of the **configuration file**, not at the working directory. An absolute path is used as it is.
+- The input of an agent is the current frame followed by the 5 previous frames, oldest first. The arm part comes before the leg part.
+- The phase φ has a period of 1 s and counts policy steps.
+- History, phase and previous action are zero at every entry to RL.
+- The output holds the 11 arm values, then the 12 leg values, in the joint order of `policy.order`.
 
-## Use another policy
+```text
+q_target = q_default + action_scale * action
+```
 
-### A. Same environment, new checkpoint
+There is no action clipping and no target clamp, as in training; joint and torque limits act in the model. The code is in `ctrl/policy/obs_builder.cpp` and `action_to_target` in `ctrl/controller.cpp`.
 
-For a policy trained with the same observation, action meaning, joint order, gains and default pose. Equal tensor sizes alone are not enough. Only the file changes:
+## 5. Use Another Policy
+
+### A. Same training environment, new checkpoint
+
+For a policy trained with the same observation, action, joint order, gains and default pose. Equal tensor sizes alone are not enough. Only the file changes:
 
 ```bash
 cp config/g1_23dof_p01.yaml config/my_policy.yaml
-# edit in config/my_policy.yaml: policy.onnx
+# in config/my_policy.yaml: set policy.onnx
 ./build/g1_ctrl --config config/my_policy.yaml
 ```
 
 ### B. Same observation structure, different values
 
-That is: gains, default pose, limits, joint order, action scale, history length, phase period, command ranges. Do not type them by hand:
+Gains, default pose, limits, joint order, action scale, history length, phase period or command ranges. Do not type them by hand:
 
-1. Export the values from the training environment in the layout of `config/source/o2_E008_spec.json` and store the file in `config/source/`. The export script runs inside that environment (Isaac Lab, GPU) and is not published.
-2. In `tools/config/gen_config.py` point `SPEC` to it and `OUT` to a new YAML file in `config/`, and run it. It writes `policy.onnx` as `../policies/<file name>`, so put the new policy into `policies/`.
-3. Only if default pose, effort, armature or a hinge range changed: in `tools/mjcf/gen_mjcf.py` point `SPEC` to the same export and `OUT_ROBOT`, `OUT_SCENE` to a new, existing directory next to `sim/model/`, keeping the file names (the scene includes `g1_23dof.xml` by name, the mesh path is relative), and run it. Hinge ranges come from the URDF, not from the export: for a changed range also point `URDF` to the updated file.
-4. Start both programs with `--config <new yaml>`, and, if step 3 was needed, `g1_sim` also with `--scene <new scene>`; otherwise the default scene stays valid.
-5. `tests/python/test_dep002.py` compares with the P01 export; extend it for the new one.
+1. Export the values from the training environment in the layout of `config/source/o2_E008_spec.json` and store the file in `config/source/`.
+2. In `tools/config/gen_config.py` point `SPEC` to it and `OUT` to a new YAML file in `config/`, and run it. It writes `policy.onnx` as `../policies/<file name>`; put the policy into `policies/`.
+3. Only if default pose, effort, armature or a hinge range changed: in `tools/mjcf/gen_mjcf.py` point `SPEC` to the same export and `OUT_ROBOT`, `OUT_SCENE` to a new directory next to `sim/model/`, keeping the file names, and run it. Hinge ranges come from the URDF: for a changed range also point `URDF` to the updated file.
+4. Start both programs with `--config <new yaml>`, and `g1_sim` also with `--scene <new scene>` if step 3 was needed.
+5. Extend `tests/python/test_dep002.py`, which compares the model with the export.
 
-Without new paths the generators overwrite the P01 files. Velocity limits and soft joint limits are recorded in the YAML but not enforced by the controller.
+Without new paths the generators overwrite the current files. Velocity limits and soft joint limits are recorded in the YAML but not enforced.
 
 ### C. Another policy structure
 
-These places encode the P01 structure:
-
 | Change | Edit |
 |---|---|
-| observation terms, their order, agents | `ctrl/policy/obs_builder.{h,cpp}`; size formula `frame()` and the `arm`/`leg` sections in `common/config.cpp`, `PolicySpec` in `common/config.h` |
+| observation terms, their order, agents | `ctrl/policy/obs_builder.{h,cpp}`; size formula `frame()` and the `arm` / `leg` sections in `common/config.cpp`, `PolicySpec` in `common/config.h` |
 | action meaning (e.g. residual, clipping) | `action_to_target` in `ctrl/controller.cpp` |
 | several inputs or outputs, recurrent state | `ctrl/policy/ort_runner.cpp`, `ctrl/policy/onnx_policy.h` |
 | further command inputs | `ctrl/command.h`, `VelocityCommand` in `ctrl/policy/policy.h` |
 | rates | fixed values in `common/config.cpp`; loop and log intervals in `sim/main.cpp`, `ctrl/controller.cpp` |
 | another robot | joint table in `common/config.cpp`, MJCF, `kJoints` and `kUnusedSlots` in `common/types.h`, message fields in `common/state_io.cpp`, model checks in `sim/physics.cpp` |
 
-For B and C, adapt the synthetic observation checks in `tests/cpp/test_policy.cpp` and `tools/replay_log.py`: a policy that merely walks does not prove a correct observation.
+For B and C, also adapt the observation checks in `tests/cpp/test_policy.cpp` and `tools/replay_log.py`, then run the [Sim2Sim validation](validation.md#3-sim2sim-validation): a policy that merely walks does not prove a correct observation.
+
+## 6. Robot Version and Policy
+
+The values are those of Unitree's model `g1_23dof_mode_10` (newer hip-pitch motors), and `g1_sim` reports `mode_machine` 10. The policy `agent_92000.onnx` with sha256 `753b334b…` belongs to them.
+
+The tag `v0.1.0-sim2sim` holds the values of the previous hip-pitch motors (hip pitch Kp 40.18 instead of 99.10, torque limit 88 instead of 139 N·m) together with their own policy, which has the same file name (sha256 `bacdafe4…`). Use each policy only with its own version of the repository.

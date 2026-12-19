@@ -22,7 +22,7 @@ def main():
     except FileNotFoundError:
         if len(sys.argv) > 2:  # a configuration named by the user must be complete
             raise
-        print(f"NOT RUN: {onnx} is missing (README section 4)")
+        print(f"NOT RUN: {onnx} is missing (docs/user-guide.md, section 2)")
         sys.exit(77)
     net = onnxruntime.InferenceSession(data, providers=["CPUExecutionProvider"])
     rows = list(csv.DictReader((gzip.open if sys.argv[1].endswith(".gz") else open)(sys.argv[1], "rt")))

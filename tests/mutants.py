@@ -120,7 +120,7 @@ def main():
             if r.returncode:
                 sys.exit(f"{t} fails without a mutant")
             if "Skipped" in r.stdout:
-                sys.exit(f"NOT RUN: {t} is skipped, files are missing (README section 4)")
+                sys.exit(f"NOT RUN: {t} is skipped, files are missing (docs/user-guide.md, section 2)")
         for name, file, old, new, test in todo:
             p = os.path.join(src, file)
             with open(p) as fh:

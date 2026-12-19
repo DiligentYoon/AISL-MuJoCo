@@ -1,13 +1,15 @@
 # Troubleshooting
 
+## 1. Messages and Symptoms
+
 | Symptom | Cause and remedy |
 |---|---|
 | CMake: `missing ~/.local/g1-deps/...` | run `tools/deps/install_deps.sh`, or pass `-DG1_DEPS=<prefix>` |
 | CMake: `missing .../glfw-3.3.10` | run `tools/deps/install_glfw.sh`, or configure with `-DG1_VIEWER=OFF` |
-| `test_dep002_python` fails to start | the Python environment `venv` is missing: step 2 of the [installation](../README.md#4-installation-and-quick-start) |
+| `test_dep002_python` fails to start | the Python environment `venv` is missing: create it as in [Dependencies](user-guide.md#1-dependencies) |
 | `test_replay_log` or `test_validation_metrics` *Skipped* | `python3` lacks numpy, PyYAML, onnxruntime or matplotlib; choose another with `-DG1_REPLAY_PYTHON=<python>`. `test_replay_log` is also skipped without the policy file |
-| `onnx: cannot read ...` | the policy is not in the repository, see [files](user-guide.md#files-that-are-not-in-this-repository); a relative `policy.onnx` starts at the folder of the configuration file |
-| `onnx: input shape is not [batch, 546]`, `input name mismatch` | the network does not match `policy.obs`/`input`; see [policy replacement B and C](configuration.md#use-another-policy) |
+| `onnx: cannot read ...` | the policy file is missing, see [Policy file](user-guide.md#2-policy-file); a relative `policy.onnx` starts at the folder of the configuration file |
+| `onnx: input shape is not [batch, 546]`, `input name mismatch` | the network does not match `policy.obs`/`input`; see [policy replacement B and C](configuration.md#5-use-another-policy) |
 | `config: ...` | the message names the entry; the programs accept no unknown or missing entries |
 | `model: armature of ...`, `torque range of ...` | configuration and MJCF disagree; regenerate both from the same export |
 | `--command`: `outside the training range` | allowed are vx 0…1.5 m/s, vy 0, wz −1…1 rad/s (`policy.command`) |
@@ -24,7 +26,7 @@
 | Keys do nothing | the program runs in the background or its terminal has no focus |
 | DDS warning `"lo" is not multicast-capable` | harmless |
 
-## Exit codes of `g1_ctrl`
+## 2. Exit Codes of `g1_ctrl`
 
 | Code | Meaning |
 |---|---|
