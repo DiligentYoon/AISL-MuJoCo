@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "check.h"
-#include "common/orientation.h"
 #include "ctrl/controller.h"
 #include "ctrl/policy/onnx_policy.h"
 
@@ -24,7 +23,21 @@ int main() {
   state.quat_wxyz = {0.9f, 0.1f, -0.2f, 0.3f};  // not normalized: the gravity direction normalizes it
   state.gyro = {0.4f, -0.5f, 0.6f};
   const VelocityCommand command{0.7f, 0.f, -0.3f};
-  const auto gravity = projected_gravity(state.quat_wxyz);
+  // gravity (0, 0, -1) of the world seen from the body, computed here without projected_gravity(): q* (0, v) q of the
+  // normalized quaternion, world from body
+  const auto gravity = [&] {
+    using Q = std::array<double, 4>;
+    const auto mul = [](const Q& a, const Q& b) {
+      return Q{a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+               a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1], a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]};
+    };
+    Q q{};
+    double n = 0;
+    for (int i = 0; i < 4; ++i) n += static_cast<double>(state.quat_wxyz[i]) * state.quat_wxyz[i];
+    for (int i = 0; i < 4; ++i) q[i] = state.quat_wxyz[i] / std::sqrt(n);
+    const Q v = mul(mul({q[0], -q[1], -q[2], -q[3]}, {0, 0, 0, -1}), q);
+    return std::array<double, 3>{v[1], v[2], v[3]};
+  }();
 
   // 1. layout of one frame: gyro, gravity, command, sin / cos of the phase, q - q_default, dq, previous raw action;
   //    then the 5 previous frames, oldest first, all zero at the start of an episode
