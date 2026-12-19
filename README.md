@@ -23,15 +23,15 @@ It is more than a MuJoCo scene: the simulator behaves like a robot on the networ
 | Sim2Sim with the project's walking policy | passed its own [validation protocol](docs/validation.md#sim2sim-validation) at `v0.1.0-sim2sim` |
 | Current robot model | newer hip-pitch motors, with a policy trained for them; only a [reduced version](docs/validation.md#what-has-been-run) of the protocol was run. [Details](docs/configuration.md#robot-version-and-policy) |
 | Commands of both policies | forward 0–1.5 m/s, turning ±1 rad/s |
-| Real robot | **never run, not supported here.** `g1_ctrl` contains an untested hardware mode; do not use it. Operation on the robot is developed in a separate repository. [Details](docs/architecture.md#hardware-mode-untested) |
+| Real robot | **not supported here.** `g1_ctrl` runs in simulation only; it follows the onboard controller of the robot, which is developed in a separate repository. [Differences](docs/architecture.md#simulation-and-robot) |
 
 ## 2. Key Features
 
 - **Unitree G1, 23-DoF** model with explicit PD control and torque limits at 500 Hz
 - **SDK2-compatible communication**: `LowState` / `LowCmd` (`unitree_hg`) over CycloneDDS, with CRC and validity checks
-- **ONNX policies** at 100 Hz, with observation history, on the CPU
+- **ONNX policies** at 100 Hz, with observation history, on the CPU; each target is sent in five consecutive 500 Hz commands
 - **One configuration file** for joints, gains, policy interface and timing
-- **State machine** with a fixed order of events: Passive → FixStand → RL, with fault handling
+- **State machine** of the onboard controller: start checks, FixStand, RL on request, damping on a fault and at the exit
 - **Headless or interactive**: runs without a display, or with MuJoCo's own viewer
 - **Two kinds of tests**: the policy alone, or the complete procedure with the robot hanging on a virtual band
 - **Logs and evaluation tools**, including an independent recomputation of every policy step
@@ -80,7 +80,7 @@ python3 -m venv ~/.local/g1-deps/venv
 ~/.local/g1-deps/venv/bin/pip install -r tools/deps/requirements-test.txt
 ```
 
-**3. Add a policy.** Trained policies are **not part of this repository**, and `g1_ctrl` does not start without one. Ask the maintainers for `agent_92000.onnx` (two versions have this name; the [sha256](docs/user-guide.md#files-that-are-not-in-this-repository) tells which one fits), or [use your own](#6-using-your-own-policy).
+**3. Add a policy.** Trained policies are **not part of this repository**, and `g1_ctrl` does not start without one. Ask the maintainers for `agent_92000.onnx` (two versions have this name; the [sha256](docs/user-guide.md#files-that-are-not-in-this-repository) tells which one fits; the controller does not check it), or [use your own](#6-using-your-own-policy).
 
 ```bash
 mkdir -p policies && cp /path/to/agent_92000.onnx policies/
@@ -107,12 +107,12 @@ Open two terminals in the repository folder for the next steps. Run only one sim
 **6. Start the controller** (terminal 2)
 
 ```bash
-./build/g1_ctrl --mode sim --entry rl --command 0.5,0,0
+./build/g1_ctrl --command 0.5,0,0
 ```
 
-Wait for `receiving LowState`, then press `a`. The robot walks forward; the commanded speed is 0.5 m/s. With your own policy, add `--config config/my_policy.yaml`.
+After about 2 s of start checks the controller prints `start checks passed, FixStand` and holds the robot in the standing pose. Press `r`: the robot walks forward; the commanded speed is 0.5 m/s. With your own policy, add `--config config/my_policy.yaml`.
 
-**7. Drive and stop.** Change the speed with `w` `s` `j` `l`. Press `q` to stop: the controller switches to damping and ends after 2 s. The robot sinks to the floor, which is expected. End the simulator with `Ctrl-C`.
+**7. Drive and exit.** Change the speed with `w` `s` `j` `l`. Press `q` to exit: the controller switches to damping and ends after 2 s. The robot sinks to the floor, which is expected. End the simulator with `Ctrl-C`.
 
 **With a window** (needs X11 and OpenGL):
 
@@ -131,13 +131,13 @@ Keys act at once, without Enter, in the terminal that has the focus.
 
 | Controller (`g1_ctrl`) | | Simulator (`g1_sim --band on`) | |
 |---|---|---|---|
-| `a` | arm: start sending commands | `7` | lift the robot (shorten the band) |
-| `f` | FixStand: move to the standing pose | `8` | lower the robot (lengthen the band) |
-| `r` | RL: start the policy | `9` | release or attach the band |
-| `w` / `s` | forward speed ± 0.1 m/s | `Ctrl-C` | end the simulator |
-| `j` / `l` | turn left / right, ± 0.1 rad/s | | |
-| space | stop: back to damping | | |
-| `q` | damping for 2 s, then exit | | |
+| `r` | RL: start the policy (from FixStand) | `7` | lift the robot (shorten the band) |
+| `f` | FixStand: back to the standing pose (from damping) | `8` | lower the robot (lengthen the band) |
+| `w` / `s` | forward speed ± 0.1 m/s | `9` | release or attach the band |
+| `j` / `l` | turn left / right, ± 0.1 rad/s | `Ctrl-C` | end the simulator |
+| `q` | exit: damping for 2 s, then end | | |
+
+The controller enters FixStand by itself after its start checks. There is no stop key: the exit is the way to stop.
 
 `7`, `8` and `9` also work in the viewer window. For controllers that are operated with the wireless remote of the robot, `g1_sim --gamepad` offers a [virtual gamepad](docs/user-guide.md#virtual-gamepad).
 
@@ -147,9 +147,8 @@ If your policy was trained with the same [observation and action](docs/architect
 
 ```bash
 cp config/g1_23dof_p01.yaml config/my_policy.yaml
-sha256sum /path/to/new_policy.onnx
-# edit in config/my_policy.yaml: policy.onnx, policy.sha256
-./build/g1_ctrl --mode sim --entry rl --config config/my_policy.yaml
+# edit in config/my_policy.yaml: policy.onnx
+./build/g1_ctrl --config config/my_policy.yaml
 ```
 
 Other gains, default pose or joint order, or a different observation: see [Configuration and policy replacement](docs/configuration.md).
@@ -159,7 +158,7 @@ Other gains, default pose or joint order, or a different observation: see [Confi
 | Document | Content |
 |---|---|
 | [User guide](docs/user-guide.md) | dependencies and versions, files you need, viewer, both test procedures, all options |
-| [Architecture](docs/architecture.md) | programs, threads, rates, DDS, state machine, observation and action, source map, hardware mode |
+| [Architecture](docs/architecture.md) | programs, threads, rates, DDS, state machine, observation and action, source map, differences to the robot |
 | [Configuration and policy replacement](docs/configuration.md) | configuration file, joint table, policy check, new policies, model generation |
 | [Validation and logging](docs/validation.md) | tests, log files, validation protocol, known limitations, what has and has not been run |
 | [Troubleshooting](docs/troubleshooting.md) | messages, causes, exit codes |

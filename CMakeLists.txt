@@ -39,7 +39,7 @@ add_library(g1_common STATIC common/config.cpp)
 target_include_directories(g1_common PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(g1_common PRIVATE g1_warnings yaml-cpp::yaml-cpp)
 
-add_library(g1_policy STATIC ctrl/policy/ort_runner.cpp ctrl/policy/sha256.cpp ctrl/policy/obs_builder.cpp)
+add_library(g1_policy STATIC ctrl/policy/ort_runner.cpp ctrl/policy/obs_builder.cpp)
 target_link_libraries(g1_policy PUBLIC g1_common onnxruntime PRIVATE g1_warnings)
 
 add_library(g1_physics STATIC sim/physics.cpp)
@@ -72,7 +72,7 @@ endif()
 add_library(g1_ctrl_core STATIC ctrl/fsm.cpp ctrl/command.cpp ctrl/input.cpp ctrl/controller.cpp)
 target_link_libraries(g1_ctrl_core PUBLIC g1_io PRIVATE g1_warnings)
 
-add_executable(g1_ctrl ctrl/main.cpp ctrl/hw_authority.cpp)
+add_executable(g1_ctrl ctrl/main.cpp)
 target_link_libraries(g1_ctrl PRIVATE g1_ctrl_core g1_policy g1_warnings)
 
 enable_testing()
@@ -102,7 +102,7 @@ g1_test(test_sim_loopback 60 SRC tests/cpp/test_sim_loopback.cpp LIBS g1_io ARGS
 g1_test(test_ctrl_loopback 110 SRC tests/cpp/test_ctrl_loopback.cpp LIBS g1_ctrl_core ARGS $<TARGET_FILE:g1_sim>)
 set(CTRL_LOG ${CMAKE_BINARY_DIR}/test_ctrl_cli_log.csv)
 g1_test(test_ctrl_cli 90 SRC tests/cpp/test_ctrl_cli.cpp LIBS g1_common ARGS $<TARGET_FILE:g1_ctrl> $<TARGET_FILE:g1_sim> ${CTRL_LOG})
-# These need the policy file (the first two also the recorded samples): skipped without it, see README section 4.
+# These need the policy file: skipped without it, see README section 4.
 set_tests_properties(test_ort_runner test_policy test_ctrl_cli PROPERTIES SKIP_RETURN_CODE 77)
 # Independent check of the log written by test_ctrl_cli. Needs numpy, PyYAML and onnxruntime for Python; without them
 # the test is reported as "Skipped", never as passed.

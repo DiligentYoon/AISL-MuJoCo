@@ -7,11 +7,11 @@
 
 ## Configuration file
 
-Everything is in `config/g1_23dof_p01.yaml`; unknown, missing or inconsistent entries stop both programs at start-up. The file is generated from an export of the training environment, so make a copy instead of editing it. `g1_ctrl` checks hash, tensor names and sizes against the ONNX file. `g1_sim` checks the model's time step and, by joint name, its joints, motors, sensors, torque limits and armature. These checks do not prove that a configuration fits a policy: gains, default pose, joint order of the policy and observation content cannot be checked this way. Pass the copy to **both** programs with `--config`; if only the policy file differs, the controller alone is enough.
+Everything is in `config/g1_23dof_p01.yaml`; unknown, missing or inconsistent entries stop both programs at start-up. The file is generated from an export of the training environment, so make a copy instead of editing it. `g1_ctrl` checks tensor names and sizes against the ONNX file. `g1_sim` checks the model's time step and, by joint name, its joints, motors, sensors, torque limits and armature. These checks do not prove that a configuration fits a policy: gains, default pose, joint order of the policy and observation content cannot be checked this way. Pass the copy to **both** programs with `--config`; if only the policy file differs, the controller alone is enough.
 
 | Entry | Meaning | Also compiled in? |
 |---|---|---|
-| `policy.onnx`, `policy.sha256` | policy file and its hash; a different file is refused | |
+| `policy.onnx` | policy file | |
 | `policy.input`, `policy.output`, `policy.obs`, `policy.act` | tensor names and sizes (float32, `[batch, n]`) | |
 | `policy.order` | joint names in the order of the network, per agent | |
 | `policy.history`, `policy.phase_period_s`, `policy.action_scale` | 5 frames, 1 s, 0.5 | frame layout: `obs_builder.cpp` |
@@ -20,8 +20,8 @@ Everything is in `config/g1_23dof_p01.yaml`; unknown, missing or inconsistent en
 | `joints[].q_default` | default pose: FixStand target and zero of observation and action | also in the MJCF keyframe |
 | `joints[].kp, kd` | gains in FixStand and RL | |
 | `joints[].effort, armature` | torque limit and rotor inertia | must equal the MJCF, checked |
-| `timing` | `physics_dt` and `ctrl_dt` 0.002 s, `decimation` 5, `policy_dt` 0.01 s, timeouts | rates yes |
-| `fsm` | Passive damping, FixStand duration, tilt limit, exit damping | |
+| `timing` | `physics_dt` and `ctrl_dt` 0.002 s, `decimation` 5, `policy_dt` 0.01 s, `state_timeout` 0.02 s | rates yes |
+| `fsm` | Passive damping, FixStand duration, exit damping | |
 
 ## Joint table
 
@@ -67,18 +67,15 @@ Slots 13, 14, 20, 21, 27 and 28 (waist roll and pitch, wrist pitch and yaw) have
 | … velocity limit [rad/s], recorded only | 32 | 20 |
 | Policy trained with these values | `agent_92000.onnx`, sha256 `bacdafe4…` | `agent_92000.onnx`, sha256 `753b334b…` |
 
-Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. **Both policies have the same file name** (it is the number of training steps); only the hash tells them apart, and each version of the configuration accepts only its own. To use the earlier policy, check out the tag `v0.1.0-sim2sim`: with the current robot values it would load after a change of the hash, but such a run validates neither the robot model nor the policy.
+Everything else is identical: the URDF, the other 21 joints, bodies, default pose, joint order, observation, action scale and rates. **Both policies have the same file name** (it is the number of training steps); only the sha256 tells them apart, and the controller does not check it. To use the earlier policy, check out the tag `v0.1.0-sim2sim`: with the current robot values it would load, but such a run validates neither the robot model nor the policy.
 
-The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. Both programs here send 10 and reject every other value. The number identifies the robot; neither the physics nor the policy uses it.
+The new values are those of Unitree's model `g1_23dof_mode_10`. In Unitree's model table such a robot reports `mode_machine` 10, and `mode_machine` 4 stands for the previous hip-pitch motor. `g1_sim` sends 10 and rejects a `LowCmd` with any other value; `g1_ctrl` sends back what it receives. The number identifies the robot; neither the physics nor the policy uses it.
 
 ## How the policy file is checked
 
-`g1_ctrl` refuses to start unless
+`g1_ctrl` refuses to start unless there is one input and one output, both `float32` with a batch size of 1 or dynamic, and their names and sizes match `policy.input`, `policy.output`, `policy.obs` and `policy.act`. It then runs the network once. The file is not compared with the training: which policy is loaded is the user's responsibility.
 
-- the sha256 of the file equals `policy.sha256`,
-- there is one input and one output, both `float32` with a batch size of 1 or dynamic, and their names and sizes match `policy.input`, `policy.output`, `policy.obs` and `policy.act`.
-
-`checkpoint_sha256` and `robot.name` are only information.
+`robot.name` is only information.
 
 A relative `policy.onnx` starts at the folder of the **configuration file**, not at the working directory. An absolute path is used as it is.
 
@@ -90,9 +87,8 @@ For a policy trained with the same observation, action meaning, joint order, gai
 
 ```bash
 cp config/g1_23dof_p01.yaml config/my_policy.yaml
-sha256sum /path/to/new_policy.onnx
-# edit in config/my_policy.yaml: policy.onnx, policy.sha256 (and checkpoint_sha256, informative)
-./build/g1_ctrl --mode sim --entry rl --config config/my_policy.yaml
+# edit in config/my_policy.yaml: policy.onnx
+./build/g1_ctrl --config config/my_policy.yaml
 ```
 
 ### B. Same observation structure, different values
@@ -120,4 +116,4 @@ These places encode the P01 structure:
 | rates | fixed values in `common/config.cpp`; loop and log intervals in `sim/main.cpp`, `ctrl/controller.cpp` |
 | another robot | joint table in `common/config.cpp`, MJCF, `kJoints` and `kUnusedSlots` in `common/types.h`, message fields in `common/state_io.cpp`, model checks in `sim/physics.cpp` |
 
-For B and C, repeat the numeric comparison with training data recorded for the new policy (`tests/cpp/test_policy.cpp`; the P01 samples do not fit) and adapt `tools/replay_log.py`: a policy that merely walks does not prove a correct observation.
+For B and C, adapt the synthetic observation checks in `tests/cpp/test_policy.cpp` and `tools/replay_log.py`: a policy that merely walks does not prove a correct observation.

@@ -2,8 +2,7 @@
 # values are those of the export (float32 sim values, unrounded); joint list in SDK slot order
 # FOR SIMULATION. Which policy and which robot these values fit: docs/configuration.md, 'Robot version and policy'
 robot: {name: g1_23dof, mode_machine: 10, mode_pr: 0}
-timing: {physics_dt: 0.002, ctrl_dt: 0.002, decimation: 5, policy_dt: 0.01, state_timeout: 0.02, target_timeout: 0.03, first_target_timeout: 0.02}
-hw: {domain: 0}
+timing: {physics_dt: 0.002, ctrl_dt: 0.002, decimation: 5, policy_dt: 0.01, state_timeout: 0.02}
 joints:
   - {name: left_hip_pitch_joint, slot: 0, q_default: -0.08730000257492065, kp: 99.09842681884766, kd: 6.308801651000977, armature: 0.025101924315094948, effort: 139.0, vel: 20.0, pos_lim: [-2.5306997299194336, 2.8797998428344727], soft_pos_lim: [-2.2601747512817383, 2.6092748641967773]}
   - {name: left_hip_roll_joint, slot: 1, q_default: 0.0, kp: 99.09842681884766, kd: 6.308801651000977, armature: 0.025101924315094948, effort: 139.0, vel: 20.0, pos_lim: [-0.5235999226570129, 2.967099666595459], soft_pos_lim: [-0.34906482696533203, 2.792564630508423]}
@@ -31,8 +30,6 @@ joints:
 unused_slots: [13, 14, 20, 21, 27, 28]   # mode 0, all-zero command (D3)
 policy:
   onnx: ../policies/agent_92000.onnx   # relative to this file; not in the repository
-  sha256: 753b334b4b7640c3f8900e15a70d65bd9e369bbdddbccec369fd7b128e910067
-  checkpoint_sha256: 5014e2af2a69ad0153616e3320abb6308b70757bb055a7d1589c9cf561734aa6
   input: observations
   output: actions
   obs: {arm: 264, leg: 282}
@@ -40,7 +37,7 @@ policy:
   order: {arm: [waist_yaw_joint, left_shoulder_pitch_joint, right_shoulder_pitch_joint, left_shoulder_roll_joint, right_shoulder_roll_joint, left_shoulder_yaw_joint, right_shoulder_yaw_joint, left_elbow_joint, right_elbow_joint, left_wrist_roll_joint, right_wrist_roll_joint], leg: [left_hip_pitch_joint, right_hip_pitch_joint, left_hip_roll_joint, right_hip_roll_joint, left_hip_yaw_joint, right_hip_yaw_joint, left_knee_joint, right_knee_joint, left_ankle_pitch_joint, right_ankle_pitch_joint, left_ankle_roll_joint, right_ankle_roll_joint]}
   history: 5
   history_init: zeros
-  action_scale: 0.5   # q_des = q_default + scale * a; no clip, no clamp (O12)
+  action_scale: 0.5   # q_des = q_default + scale * a; no clip, no clamp
   phase_period_s: 1.0
   command: {vx: [0.0, 1.5], vy: [0.0, 0.0], wz: [-1.0, 1.0]}
-fsm: {passive: {kd: 3.0}, fixstand: {duration_s: 3.0, gains: training}, bad_orientation_rad: 1.0, exit_damping_s: 2.0}
+fsm: {passive: {kd: 3.0}, fixstand: {duration_s: 3.0, gains: training}, exit_damping_s: 2.0}

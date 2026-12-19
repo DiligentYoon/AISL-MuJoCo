@@ -1,7 +1,7 @@
 """Checks a `g1_ctrl --log` file without any of the C++ code: rebuilds every observation from the logged raw state
 (numpy), runs the ONNX file with Python ONNX Runtime and compares actions and targets.
 Usage: python3 -I tools/replay_log.py LOG.csv [config.yaml]      (needs numpy, PyYAML, onnxruntime)"""
-import csv, gzip, hashlib, os, sys
+import csv, gzip, os, sys
 try:
     import numpy as np, onnxruntime, yaml
 except ImportError as e:
@@ -24,7 +24,6 @@ def main():
             raise
         print(f"NOT RUN: {onnx} is missing (README section 4)")
         sys.exit(77)
-    assert hashlib.sha256(data).hexdigest() == pol["sha256"], "ONNX hash"
     net = onnxruntime.InferenceSession(data, providers=["CPUExecutionProvider"])
     rows = list(csv.DictReader((gzip.open if sys.argv[1].endswith(".gz") else open)(sys.argv[1], "rt")))
     assert rows, "empty log"

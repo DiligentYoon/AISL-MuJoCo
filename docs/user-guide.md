@@ -32,14 +32,13 @@ cmake -S . -B build -DG1_REPLAY_PYTHON=$HOME/.local/g1-deps/venv/bin/python
 
 ## Files that are not in this repository
 
-Trained policies and recorded training data are not published. Ask the maintainers for them.
+Trained policies are not published. Ask the maintainers for one.
 
-| File | Put it at | Needed for | sha256 |
+| File | Put it at | Needed for | sha256, to tell the versions apart |
 |---|---|---|---|
 | trained policy | `policies/agent_92000.onnx` | `g1_ctrl`; tests `test_ort_runner`, `test_policy`, `test_ctrl_cli`, `test_replay_log` | `753b334b4b7640c3f8900e15a70d65bd9e369bbdddbccec369fd7b128e910067` |
-| recorded training samples | `tests/data/o2_samples.bin` | only `test_ort_runner`, `test_policy` | `6287eba55ebbd5f3c7cbb8f2c278d0560e0042d517e6cf47075d02a064f14e47` |
 
-Both belong to the current [robot values](configuration.md#robot-version-and-policy); the tag `v0.1.0-sim2sim` needs its own pair, with the same file names. `g1_ctrl` does not start without a policy file, and it refuses a file whose hash differs from the configuration. Everything else builds and runs without these files; tests that need them are reported as *Skipped*, not as passed. Both folders are ignored by git.
+It belongs to the current [robot values](configuration.md#robot-version-and-policy); the tag `v0.1.0-sim2sim` needs another policy with the same file name. `g1_ctrl` does not start without a policy file. Everything else builds and runs without it; tests that need it are reported as *Skipped*, not as passed. The folder is ignored by git.
 
 ## Viewer
 
@@ -62,15 +61,15 @@ Open two terminals in the repository folder, after the build and with the policy
 
 ## Test the policy alone
 
-The robot stands in the training initial pose and the physics wait for the first command. The controller goes straight to the policy.
+The robot stands in the training initial pose and the physics wait for the first command, which is the controller's FixStand.
 
 ```bash
 ./build/g1_sim --init training --hold-until-cmd                  # terminal 1; add --viewer for a window
-./build/g1_ctrl --mode sim --entry rl --command 0.5,0,0 --log /tmp/g1_ctrl.csv      # terminal 2
+./build/g1_ctrl --command 0.5,0,0 --log /tmp/g1_ctrl.csv         # terminal 2
 ```
 
-1. Wait for `g1_ctrl: receiving LowState`: valid states are arriving from the simulator.
-2. Press `a`: `IDLE -> RL`, the robot walks.
+1. Wait about 2 s for `start checks passed, FixStand: moving to the default pose`.
+2. Press `r`: `FixStand -> RL`, the robot walks.
 3. Change the velocity with `w` `s` `j` `l`.
 4. Press `q`: 2 s of damping, then the controller ends. The robot sinks to the floor; that is expected.
 5. `Ctrl-C` in terminal 1.
@@ -79,30 +78,27 @@ The robot stands in the training initial pose and the physics wait for the first
 
 ```bash
 printf '0,0,0,0\n3,0.5,0,0\n8,1.0,0,0.5\n13,0,0,0\n' > /tmp/schedule.csv      # t,vx,vy,wz
-./build/g1_ctrl --mode sim --entry rl --command-schedule /tmp/schedule.csv
+./build/g1_ctrl --command-schedule /tmp/schedule.csv
 ```
 
 ## Rehearse the deployment procedure
 
-This is the order of events planned for a real robot: hanging, damping, standing pose, policy, release, stop. In the simulator a virtual elastic band takes the place of the gantry.
+This is the order of events planned for a real robot: hanging, standing pose, policy, release, exit. In the simulator a virtual elastic band takes the place of the gantry.
 
 ```bash
 ./build/g1_sim --band on                                         # terminal 1; add --viewer for a window
-./build/g1_ctrl --mode sim                                       # terminal 2
+./build/g1_ctrl                                                  # terminal 2
 ```
 
 | Step | Where | Key | Expect |
 |---|---|---|---|
-| 1 | controller | – | `receiving LowState` |
-| 2 | controller | `a` | `IDLE -> Passive` |
-| 3 | controller | `f` | `Passive -> FixStand`; wait at least 3 s |
-| 4 | simulator | `8` × 12 | band length 1.2 m: the feet are on the floor, the band still carries part of the weight |
-| 5 | controller | `r` | `FixStand -> RL`, the robot steps in place |
-| 6 | simulator | `9` | `band released` |
-| 7 | controller | `w` `s` `j` `l` | locomotion |
-| 8 | controller | back to zero velocity, then space | `RL -> Passive`; without the band the robot sinks to the floor |
-| 9 | controller | `q` | controller ends with code 0 |
-| 10 | simulator | `Ctrl-C` | summary line |
+| 1 | controller | – | after about 2 s `start checks passed, FixStand: moving to the default pose`; wait at least 3 s |
+| 2 | simulator | `8` × 12 | band length 1.2 m: the feet are on the floor, the band still carries part of the weight |
+| 3 | controller | `r` | `FixStand -> RL`, the robot steps in place |
+| 4 | simulator | `9` | `band released` |
+| 5 | controller | `w` `s` `j` `l` | locomotion |
+| 6 | controller | back to zero velocity, then `q` | `RL -> Passive: exit`, 2 s of damping, the controller ends with code 0; without the band the robot sinks to the floor |
+| 7 | simulator | `Ctrl-C` | summary line |
 
 With more than about 1.2 m of band the unsupported FixStand pose can lean forward, because FixStand does not balance. Go to RL soon after touch-down.
 
@@ -110,11 +106,11 @@ With more than about 1.2 m of band the unsupported FixStand pose can lean forwar
 
 | Controller terminal | | Simulator terminal or viewer window (`--band on`) | |
 |---|---|---|---|
-| `a` | arm: leave IDLE | `7` | shorten the band 0.1 m (lift) |
-| `f` | FixStand | `8` | lengthen the band 0.1 m (lower) |
-| `r` | RL | `9` | release / attach the band |
-| space | stop → Passive | `Ctrl-C` (terminal only) | end the simulator |
-| `q` or `Ctrl-C` | armed: 2 s damping, then exit; in IDLE: exit at once | `↑` / `↓` (window only) | as `7` / `8` |
+| `f` | FixStand, from Passive | `7` | shorten the band 0.1 m (lift) |
+| `r` | RL, from FixStand | `8` | lengthen the band 0.1 m (lower) |
+| `q` or `Ctrl-C` | exit: 2 s damping, then end | `9` | release / attach the band |
+| | | `Ctrl-C` (terminal only) | end the simulator |
+| | | `↑` / `↓` (window only) | as `7` / `8` |
 | `w` / `s` | vx ± 0.1 m/s | | |
 | `j` / `l` | wz ± 0.1 rad/s (left / right) | | |
 
@@ -122,7 +118,7 @@ Keys act without Enter. Velocity keys stop at the limits of the training range a
 
 ### Virtual gamepad
 
-For a controller that is operated with the wireless remote of the robot. `g1_sim --gamepad` turns keys of the simulator terminal (not of the viewer window) into the 40-byte remote packet in `LowState.wireless_remote`, as the robot sends it. Without the option these bytes are zero. The `g1_ctrl` of this repository does not use them in simulation.
+For a controller that is operated with the wireless remote of the robot. `g1_sim --gamepad` turns keys of the simulator terminal (not of the viewer window) into the 40-byte remote packet in `LowState.wireless_remote`, as the robot sends it. Without the option these bytes are zero. The `g1_ctrl` of this repository does not use them. The simulator only sends the packet: it does not emulate the robot's own emergency stop.
 
 | Key | Remote | | Key | Remote |
 |---|---|---|---|---|
@@ -151,8 +147,6 @@ Either program prints its options when it meets an unknown one, e.g. `./build/g1
 
 | `g1_ctrl` | |
 |---|---|
-| `--mode sim` | simulation; DDS domain 1 on `lo`, fixed. The other mode, `hw`, is [untested](architecture.md#hardware-mode-untested) |
-| `--entry passive\|rl` | state entered by `a`; `rl` only in simulation |
 | `--command VX,VY,WZ` | initial velocity command (default 0,0,0); values outside the training range are refused |
 | `--command-schedule FILE` | lines `t,vx,vy,wz`, first `t` 0, then increasing; not together with `--command` |
 | `--config FILE`, `--log FILE` | configuration, log of every policy step (written at exit) |

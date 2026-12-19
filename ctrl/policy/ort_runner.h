@@ -12,7 +12,7 @@ namespace g1 {
 
 class OrtRunner {
  public:
-  // Throws if the file hash, tensor names, types or dimensions differ from the configuration.
+  // Throws if the file cannot be loaded or its tensor names, types or dimensions differ from the configuration.
   explicit OrtRunner(const PolicySpec& spec);
   // Not thread-safe: called from the policy thread only. Throws on a size mismatch or an ORT error.
   void run(const std::vector<float>& obs, std::vector<float>& action);

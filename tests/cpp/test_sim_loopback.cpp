@@ -116,9 +116,9 @@ int main(int, char** argv) {
   for (const auto& j : cfg.joints) CHECK_NEAR(states.latest()->value.q[j.slot], j.q_default, 1e-6);
 
   // refused commands do not start the physics
-  LowCmdMsg bad = encode(cmd);
+  LowCmdMsg bad = encode(cmd, kModeMachine);
   bad.motor_cmd()[3].q() += 0.5f;  // CRC no longer matches
-  LowCmdMsg ab = encode(cmd);
+  LowCmdMsg ab = encode(cmd, kModeMachine);
   ab.mode_pr(1);
   ab.crc(message_crc(ab));
   for (int i = 0; i < 10; ++i) pub.Write(bad), pub.Write(ab), usleep(2000);
@@ -128,7 +128,7 @@ int main(int, char** argv) {
   // a valid command starts it and moves the joint it names, through DDS and the slot mapping
   const int elbow = 18, r_elbow = 25;  // left_elbow_joint, right_elbow_joint
   cmd.q[elbow] = 0.8f;
-  for (int i = 0; i < 1000; ++i) pub.Write(encode(cmd)), usleep(2000);
+  for (int i = 0; i < 1000; ++i) pub.Write(encode(cmd, kModeMachine)), usleep(2000);
   auto s = states.latest();
   std::printf("after 2 s: tick %u, left elbow %.3f, right elbow %.3f\n", s->value.tick, s->value.q[elbow], s->value.q[r_elbow]);
   CHECK(s->value.tick > 500);
@@ -145,7 +145,7 @@ int main(int, char** argv) {
 
   // stopped while commands keep arriving: clean exit, summary printed
   std::atomic<bool> streaming{true};
-  std::thread stream([&] { while (streaming) pub.Write(encode(cmd)), usleep(200); });
+  std::thread stream([&] { while (streaming) pub.Write(encode(cmd, kModeMachine)), usleep(200); });
   usleep(100000);
   CHECK(p.stop() == 0);
   streaming = false;

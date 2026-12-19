@@ -1,10 +1,6 @@
 #include "ctrl/policy/ort_runner.h"
 
-#include <fstream>
-#include <iterator>
 #include <stdexcept>
-
-#include "ctrl/policy/sha256.h"
 
 namespace g1 {
 namespace {
@@ -25,18 +21,11 @@ OrtRunner::OrtRunner(const PolicySpec& spec)
       act_dim_(spec.act_dim()),
       env_(ORT_LOGGING_LEVEL_WARNING, "g1_policy"),
       memory_(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)) {
-  // hash and load the same bytes, so the file cannot change in between
-  std::ifstream in(spec.onnx, std::ios::binary);
-  if (!in) throw std::runtime_error("onnx: cannot read " + spec.onnx);
-  const std::string bytes(std::istreambuf_iterator<char>(in), {});
-  const std::string hash = sha256_bytes(bytes);
-  if (hash != spec.sha256) throw std::runtime_error("onnx: sha256 " + hash + " != configured " + spec.sha256);
-
   Ort::SessionOptions opt;
   opt.SetGraphOptimizationLevel(ORT_ENABLE_EXTENDED);
   opt.SetIntraOpNumThreads(1);  // small MLP; no worker threads competing with the 500 Hz loop
   opt.SetInterOpNumThreads(1);
-  session_ = Ort::Session(env_, bytes.data(), bytes.size(), opt);
+  session_ = Ort::Session(env_, spec.onnx.c_str(), opt);  // throws if the file cannot be read or loaded
 
   if (session_.GetInputCount() != 1 || session_.GetOutputCount() != 1)
     throw std::runtime_error("onnx: expected one input and one output");

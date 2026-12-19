@@ -8,15 +8,45 @@
 namespace g1 {
 namespace {
 using clock = std::chrono::steady_clock;
-}
+// Long enough to hear the simulator and any other program that commands the motors. What LowState looked like while
+// the connection was being made does not count: the last 0.5 s must be free of faults.
+constexpr auto kConnecting = std::chrono::milliseconds(1500), kChecked = std::chrono::milliseconds(500);
+}  // namespace
 
-std::array<float, kJoints> action_to_target(const Config& cfg, const std::array<float, kJoints>& action) {
-  std::array<float, kJoints> q{};
+JointTarget action_to_target(const Config& cfg, const std::array<float, kJoints>& action) {
+  JointTarget q{};
   const auto scale = static_cast<float>(cfg.policy.action_scale);
   size_t k = 0;
   for (const auto* order : {&cfg.policy.arm, &cfg.policy.leg})
     for (int joint : *order) q[joint] = static_cast<float>(cfg.joints[joint].q_default) + scale * action[k++];
   return q;
+}
+
+JointTarget default_pose(const Config& cfg) {
+  JointTarget q{};
+  for (int i = 0; i < kJoints; ++i) q[i] = static_cast<float>(cfg.joints[i].q_default);
+  return q;
+}
+
+JointCommand position_command(const Config& cfg, const JointTarget& q_target) {
+  JointCommand c;  // all zero, mode 0
+  for (int i = 0; i < kJoints; ++i) {
+    const JointSpec& j = cfg.joints[i];
+    c.mode[j.slot] = 1;
+    c.q[j.slot] = q_target[i];
+    c.kp[j.slot] = static_cast<float>(j.kp);
+    c.kd[j.slot] = static_cast<float>(j.kd);
+  }
+  return c;
+}
+
+JointCommand passive_command(const Config& cfg) {
+  JointCommand c;
+  for (const JointSpec& j : cfg.joints) {
+    c.mode[j.slot] = 1;
+    c.kd[j.slot] = static_cast<float>(cfg.fsm.passive_kd);
+  }
+  return c;
 }
 
 double DurationStats::quantile_ms(double q) const {
@@ -35,18 +65,27 @@ std::string DurationStats::text() const {
   return buf;
 }
 
-Controller::Controller(const Config& cfg, ControllerOptions opt)
-    : cfg_(cfg), opt_(std::move(opt)), fsm_(cfg, opt_.hardware, opt_.entry, opt_.policy != nullptr) {
+Controller::Controller(const Config& cfg, ControllerOptions opt) : cfg_(cfg), opt_(std::move(opt)), fsm_(cfg) {
+  if (!opt_.policy) throw std::runtime_error("controller: no policy");
   if (!opt_.command) throw std::runtime_error("controller: no command source");
-  if (opt_.hardware && !opt_.authority) throw std::runtime_error("controller: hardware mode without motion-service check");
 }
 
 void Controller::start() {
   state_sub_.InitChannel([this](const void* m) { states_.admit(*static_cast<const LowStateMsg*>(m)); });
   cmd_sub_.InitChannel([this](const void* m) { own_.received(*static_cast<const LowCmdMsg*>(m)); });
   cmd_pub_.InitChannel();
-  if (opt_.policy) policy_thread_ = std::thread([this] { policy_loop(); });
+  policy_thread_ = std::thread([this] { policy_loop(); });
   control_thread_ = std::thread([this] { control_loop(); });
+}
+
+FsmInput Controller::read_inputs(const Requests& requests) {
+  FsmInput in;
+  in.requests = requests;
+  in.state = states_.latest();
+  for (int64_t gap : states_.take_new_gaps()) in.longest_gap_ns = std::max(in.longest_gap_ns, gap);
+  in.last_foreign_ns = own_.last_foreign_ns();  // late, because a foreign command can come at any moment
+  in.now_ns = now_ns();                          // last: waiting for any of the above counts as age
+  return in;
 }
 
 void Controller::event(const std::string& s, const StateBuffer::Sample* seen) {
@@ -72,37 +111,64 @@ void Controller::set_epoch(uint64_t epoch) {
 
 void Controller::control_loop() {
   const auto dt = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(cfg_.timing.ctrl_dt));
+  try {
+    // Start checks. An exit counts during the whole time; other keys pressed meanwhile are dropped.
+    std::this_thread::sleep_for(kConnecting);
+    const bool exit_while_connecting = requests_.drain().exit;
+    states_.take_new_gaps();
+    std::this_thread::sleep_for(kChecked);
+    const FsmInput first = read_inputs({false, false, requests_.drain().exit || exit_while_connecting});
+    try {
+      fsm_.start(first);
+    } catch (const std::runtime_error& e) {
+      event(e.what(), first.state.get());
+      failed_ = true;
+      finished_ = true;
+      return;
+    }
+    for (const auto& e : fsm_.take_events()) event(e, first.state.get());
+  } catch (const std::exception& e) {
+    event(std::string("control thread stopped before the start: ") + e.what(), states_.latest().get());
+    failed_ = true;
+    finished_ = true;
+    return;
+  }
+
   auto next = clock::now();
   int64_t last = 0;
   try {
     while (true) {
-      FsmInput in;
-      in.req = requests_.drain();
-      const auto snapshot = states_.snapshot();
-      in.state = snapshot.sample;
-      in.reject_consecutive = snapshot.reject_consecutive;
-      in.last_foreign_ns = own_.last_foreign_ns();
-      if (opt_.authority) in.authority = opt_.authority();
-      in.policy_fault_epoch = policy_fault_epoch_;
+      const FsmInput in = read_inputs(requests_.drain());
+      fsm_.update(in);  // safety checks, then the user's requests
+
+      std::shared_ptr<const PolicyTarget> target;
       {
         const std::lock_guard<std::mutex> lock(target_mutex_);
-        in.target = target_;
+        target = target_;
+        if (fsm_.mode() == Mode::RL && policy_fault_epoch_ == fsm_.rl_epoch()) fsm_.check_policy_fault(policy_fault_);
       }
-      in.now_ns = now_ns();  // after the snapshots, so that no age is negative
-      if (opt_.hardware && in.state && remote_stop(in.state->value.remote)) in.req.stop = true;
+      mode_ = fsm_.mode();
+      set_epoch(fsm_.rl_epoch());
 
-      const FsmOutput out = fsm_.tick(in);
-      state_ = fsm_.state();
-      set_epoch(out.rl_epoch);
-      if (out.publish) {
-        const LowCmdMsg m = encode(out.cmd);
+      if (!fsm_.finished()) {  // after the end of the exit damping or a loss of authority nothing is sent
+        // FixStand and RL hold their target with the training gains; RL uses the newest target of its episode (the
+        // default pose until the first one is there), so each one is applied in about 5 control cycles.
+        const bool has_target = fsm_.mode() == Mode::RL && target && target->epoch == fsm_.rl_epoch();
+        JointCommand cmd;
+        switch (fsm_.mode()) {
+          case Mode::Passive: cmd = passive_command(cfg_); break;
+          case Mode::FixStand: cmd = position_command(cfg_, fsm_.fixstand_target(in.now_ns)); break;
+          case Mode::RL: cmd = position_command(cfg_, has_target ? target->q_target : default_pose(cfg_)); break;
+          case Mode::Terminated: break;
+        }
+        const LowCmdMsg m = encode(cmd, in.state->value.mode_machine);  // the start checks guarantee a state
         own_.about_to_send(m.crc());
         if (!cmd_pub_.Write(m)) ++write_errors_, own_.send_failed();
-        if (in.state) state_age_.add(in.now_ns - in.state->rx_ns);
-        if (out.rl_epoch && in.target && in.target->epoch == out.rl_epoch) target_age_.add(in.now_ns - in.target->state_rx_ns);
+        state_age_.add(in.now_ns - in.state->rx_ns);
+        if (has_target) target_age_.add(in.now_ns - target->state_rx_ns);
       }
       for (const auto& e : fsm_.take_events()) event(e, in.state.get());
-      if (out.finished) break;
+      if (fsm_.finished()) break;
 
       if (last) control_period_.add(in.now_ns - last);
       last = in.now_ns;
@@ -117,6 +183,7 @@ void Controller::control_loop() {
     event(std::string("control thread stopped, publishing ended: ") + e.what(), states_.latest().get());
     failed_ = true;
   }
+  lost_authority_ = fsm_.lost_authority();
   set_epoch(0);
   finished_ = true;
 }
@@ -136,27 +203,21 @@ void Controller::policy_loop() {
     try {
       opt_.policy->reset();
       auto next = clock::now();
-      int64_t last = 0, first_visible = 0;
+      int64_t last = 0;
       for (uint64_t k = 0; rl_epoch_ == epoch && !quit_policy_;) {
         const int64_t t0 = now_ns();
-        const auto [s, rejects] = states_.snapshot();
-        // an invalid state is never used; the control thread sees the same condition and leaves RL
-        if (state_valid(cfg_, s.get(), rejects, t0)) {
+        const auto s = states_.latest();
+        // a stale state is never used; the control thread sees the same condition and leaves RL
+        if (s && t0 - s->rx_ns <= static_cast<int64_t>(std::llround(cfg_.timing.state_timeout * 1e9))) {
           const double t = static_cast<double>(k) * cfg_.timing.policy_dt;
           const VelocityCommand command = opt_.command->at(t);
           auto target = std::make_shared<PolicyTarget>();
           target->epoch = epoch;
           target->state_rx_ns = s->rx_ns;
-          target->action = opt_.policy->act(s->value, command);
-          for (float a : target->action)
-            if (!std::isfinite(a)) throw std::runtime_error("non-finite action");
+          target->action = opt_.policy->act(s->value, command);  // the target itself is not checked, as on the robot
           target->q_target = action_to_target(cfg_, target->action);
           {
-            // stamped while holding the lock: a control cycle sees the target or waits here, so no cycle can miss a
-            // target that carries an earlier time
             const std::lock_guard<std::mutex> lock(target_mutex_);
-            if (!first_visible) first_visible = now_ns();
-            target->epoch_first_ns = first_visible;
             target_ = target;
           }
           const int64_t took = now_ns() - t0;
@@ -175,9 +236,10 @@ void Controller::policy_loop() {
         }
         std::this_thread::sleep_until(next);
       }
-    } catch (const std::exception& e) {
-      event(std::string("policy error: ") + e.what(), states_.latest().get());
+    } catch (const std::exception& e) {  // the control thread switches to Passive in its next cycle
+      const std::lock_guard<std::mutex> lock(target_mutex_);
       policy_fault_epoch_ = epoch;
+      policy_fault_ = e.what();
     }
   }
   policy_ended_ = true;

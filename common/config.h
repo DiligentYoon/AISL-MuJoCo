@@ -18,11 +18,11 @@ struct JointSpec {
 struct Timing {
   double physics_dt = 0, ctrl_dt = 0, policy_dt = 0;
   int decimation = 0;
-  double state_timeout = 0, target_timeout = 0, first_target_timeout = 0;
+  double state_timeout = 0;  // longest silence of LowState before Passive
 };
 
 struct PolicySpec {
-  std::string onnx, sha256, input, output;
+  std::string onnx, input, output;
   int obs_arm = 0, obs_leg = 0, act_arm = 0, act_leg = 0;
   std::vector<int> arm, leg;  // policy order, as indices into Config::joints
   int history = 0;
@@ -33,11 +33,11 @@ struct PolicySpec {
 };
 
 struct FsmSpec {
-  double passive_kd = 0, fixstand_duration_s = 0, bad_orientation_rad = 0, exit_damping_s = 0;
+  double passive_kd = 0, fixstand_duration_s = 0, exit_damping_s = 0;
 };
 
 struct Config {
-  int mode_machine = 0, mode_pr = 0, hw_domain = 0;
+  int mode_machine = 0, mode_pr = 0;  // what the simulator sends in LowState
   Timing timing;
   std::array<JointSpec, kJoints> joints;  // SDK slot order
   std::vector<int> unused_slots;

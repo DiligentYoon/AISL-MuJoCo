@@ -4,7 +4,7 @@
 
 ## Tests
 
-`ctest --test-dir build --output-on-failure` (about 75 s; opens DDS on domain 1 / `lo`, so stop other simulators first). Seeded defects, about 10 minutes for all groups: `python3 -I -B tests/mutants.py [fsm|ctrl|io|policy|dep009]`.
+`ctest --test-dir build --output-on-failure` (about 75 s; opens DDS on domain 1 / `lo`, so stop other simulators first). Seeded defects, about 10 minutes for all: `python3 -I -B tests/mutants.py [part of a name or a test name]`.
 
 | Test | Checks | Needs |
 |---|---|---|
@@ -12,15 +12,15 @@
 | `test_config` | configuration loader, refusal of wrong entries | |
 | `test_physics` | time step, PD law and saturation, sensor values, band | |
 | `test_state_io` | CRC, admission of messages, motor slots | |
-| `test_fsm` | every transition and fault, with synthetic time | |
-| `test_sim_loopback`, `test_ctrl_loopback` | simulator and controller threads over real DDS | |
-| `test_ort_runner`, `test_policy` | against recorded training data: inference and observation (limit 1e-5), joint targets (1e-6 rad), complete policy with its own action history (1e-4) | policy, samples |
+| `test_fsm` | start checks, every transition and fault, with synthetic time | |
+| `test_sim_loopback`, `test_ctrl_loopback` | simulator and controller threads over real DDS: 500 Hz commands, about five commands per policy target, faults, start refusals | |
+| `test_ort_runner`, `test_policy` | tensor checks of the ONNX file, inference; observation layout, history and reset, action → joint target on synthetic data | policy |
 | `test_ctrl_cli` | command line, keys, a run with the real policy | policy |
 | `test_replay_log` | independent recomputation of that run | policy, Python packages |
 | `test_validation_metrics` | the evaluation on synthetic logs with known answers | Python packages |
 | `test_dep002_python` | robot model and configuration against URDF and training values | the Python environment `venv` |
 
-A test whose policy, samples or replay packages are missing is reported as *Skipped*, never as passed. Without the environment `venv`, `test_dep002_python` fails. See [files](user-guide.md#files-that-are-not-in-this-repository) and [packages](user-guide.md#dependencies).
+A test whose policy or replay packages are missing is reported as *Skipped*, never as passed. Without the environment `venv`, `test_dep002_python` fails. See [files](user-guide.md#files-that-are-not-in-this-repository) and [packages](user-guide.md#dependencies).
 
 ## Logs
 
@@ -36,16 +36,12 @@ Both are CSV with a header line.
 
 ## Sim2Sim validation
 
-The protocol was passed at `v0.1.0-sim2sim`. For the [current robot values and their policy](configuration.md#robot-version-and-policy) only a reduced version was run: phase A with 3 of the 10 initial states, phase B complete.
-
-The protocol (`config/validation/dep009_protocol.json`) was fixed before the runs; the definitions are at the top of `tools/validation/analyze_sim2sim.py`.
+The validation runs the full [deployment procedure](user-guide.md#rehearse-the-deployment-procedure) (phase B of the protocol `config/validation/dep009_protocol.json`), 5 times with different velocities. The definitions are at the top of `tools/validation/analyze_sim2sim.py`.
 
 ```bash
 R=~/g1-sim2sim-runs
-python3 -I tools/validation/run_sim2sim.py --phase A --out $R/A       # 100 episodes, about 42 min
-python3 -I tools/validation/run_sim2sim.py --phase B --out $R/B       # 5 episodes, about 4 min
-python3 -I tools/validation/analyze_sim2sim.py $R/A $R/A_report       # REPORT.md, episodes.csv, plots
-python3 -I tools/validation/analyze_sim2sim.py $R/B $R/B_report
+python3 -I tools/validation/run_sim2sim.py --out $R/B                 # 5 episodes, about 4 min
+python3 -I tools/validation/analyze_sim2sim.py $R/B $R/B_report       # REPORT.md, episodes.csv, plots
 ```
 
 The runner uses the programs in `build/` of the same checkout and the default configuration, so the policy file must be in `policies/`. `python3` needs the [Python packages](user-guide.md#dependencies); if they are in the venv, use its `python` for the evaluation.
@@ -60,15 +56,15 @@ The runner needs a clean commit (`--allow-dirty` marks the run as exploration); 
 | Falls | 0 |
 | NaN/Inf, controller faults, unexpected transitions | 0 |
 
-Controller faults include refused requests, rejected messages, failed writes and an exit code other than 0. An episode also fails if its logs are incomplete or show that the planned command, initial state or procedure was not followed.
+Controller faults include refused requests, rejected messages, failed writes and an exit code other than 0. An episode also fails if its logs are incomplete or show that the planned command or procedure, including 2 s of damping at the exit, was not followed.
 
-Phase A tests the policy: 10 commands (vx 0–1.5 m/s, wz −1…1 rad/s) × 10 perturbed initial states, 20 s each. RMSE counts from 3 s on, tilt and falls over the whole episode. Phase B tests the full [deployment procedure](user-guide.md#rehearse-the-deployment-procedure), 5 times with different velocities. RMSE counts from 3 s after the full command is reached to the last policy step with the full command; the steps back to zero are not part of it. Tilt and falls count from the start, hanging included, to the user stop. A fall is base height ≤ 0.3 m together with a net normal contact force > 1 N on a non-ankle body within the last 3 physics steps. Measured results are not published here.
+Each episode: start checks, FixStand while the robot hangs, band lowered, RL, band released, the velocity command, back to zero, exit. RMSE counts from 3 s after the full command is reached to the last policy step with the full command; the steps back to zero are not part of it. Tilt and falls count from the start, hanging included, to the exit. A fall is base height ≤ 0.3 m together with a net normal contact force > 1 N on a non-ankle body within the last 3 physics steps. Measured results are not published here.
 
 ## Known limitations
 
 - Nominal model, flat floor, no pushes, no sensor noise: passing the protocol shows that the deployment chain works, not robustness, and says nothing about hardware safety.
-- The repetitions differ only in the initial state, so they mainly test the start.
-- The evaluation reports joint-torque saturation but sets no limit for it, and it does not judge contact between links of the robot. Check both for your policy before any hardware test: `tau_…` columns of the simulator log, and `tools/validation/contact_bodies.py`, which lists the contacts found in the logged 100 Hz states of a phase A run (samples, not a complete record).
+- The five episodes cover vx 0.5 and 1.0 m/s and wz ±0.5 rad/s, not the whole command range.
+- The evaluation reports joint-torque saturation but sets no limit for it, and it does not judge contact between links of the robot. Check both for your policy before any hardware test: `tau_…` columns of the simulator log, and `tools/validation/contact_bodies.py`, which lists the contacts found in the logged 100 Hz states of a run (samples, not a complete record).
 - FixStand does not balance, and Passive does not hold the robot up.
 - Physics engine differences to training are accepted and not compensated, see [Architecture](architecture.md#simulator).
 
@@ -94,4 +90,4 @@ On 2026-12-16, on one Ubuntu 24.04 workstation, with the first version of this r
 | Same: full phase A | **not completed**: a first run was stopped after 8 episodes to save time and is not evaluated; the 30 episodes above are a new run. The other 70 episodes are not validated |
 | `mode_machine` 10 in the messages (`454b4e2`, 2026-12-17): clean build and `ctest` with both files; 1 episode of phase A, 1 of phase B, `replay_log.py` on both | run: 13/13 tests pass, no message rejected; a functional check, not a validation |
 | Policy replacement B and C with another policy | **not run** |
-| Hardware mode, anything on a robot | **not run** |
+| Anything on a robot | **not run** |

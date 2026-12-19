@@ -1,12 +1,11 @@
-// Unified controller (IMPL.md §4.1, §4.3-§4.5): 500 Hz control thread, 100 Hz policy thread, DDS endpoints.
-// The DDS network must already be initialised. A Controller is never destroyed (static or leaked): its buffers are
+// Simulation controller: 500 Hz control thread, 100 Hz policy thread (decimation 5), DDS endpoints. The modes and their
+// commands are those of the onboard controller; only the timing differs. The DDS network must already be initialised. A Controller is never destroyed (static or leaked): its buffers are
 // used by SDK callbacks until the process ends with finish_process().
 #pragma once
 #include <array>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -56,11 +55,8 @@ struct PolicyRecord {  // one policy tick
 };
 
 struct ControllerOptions {
-  bool hardware = false;
-  Entry entry = Entry::kPassive;
-  std::shared_ptr<Policy> policy;          // null: RL is refused
+  std::shared_ptr<Policy> policy;          // required
   std::shared_ptr<CommandSource> command;  // required
-  std::function<std::shared_ptr<const AuthorityStatus>()> authority;  // hardware only
   bool record = false;                     // keep PolicyRecords in memory
 };
 
@@ -70,11 +66,14 @@ class Controller {
   Controller(const Controller&) = delete;
   ~Controller() = delete;
 
+  // Starts both threads. The control thread listens for 2 s, then runs the start checks: if one fails it ends without
+  // having sent anything (failed()); otherwise it begins with FixStand.
   void start();
   RequestQueue& requests() { return requests_; }
   bool finished() const { return finished_; }   // the control thread has stopped publishing for good
-  bool failed() const { return failed_; }       // ended by an internal error
-  State final_state() const { return state_; }  // meaningful at any time
+  bool failed() const { return failed_; }       // start refused, or ended by an internal error
+  bool lost_authority() const { return lost_authority_; }  // ended by another LowCmd publisher
+  Mode mode() const { return mode_; }
   // After finished(): ends both threads. False if the policy does not return from act() within 1 s; its thread is
   // then left to the end of the process, and timing_report() and records() must not be used.
   // A repeated call gives the same answer.
@@ -89,6 +88,7 @@ class Controller {
  private:
   void control_loop();
   void policy_loop();
+  FsmInput read_inputs(const Requests& requests);
   void set_epoch(uint64_t epoch);
   void event(const std::string& s, const StateBuffer::Sample* seen);  // adds the time and the tick of the state it was decided on
 
@@ -102,13 +102,15 @@ class Controller {
   unitree::robot::ChannelSubscriber<LowCmdMsg> cmd_sub_{kLowCmdTopic};
   unitree::robot::ChannelPublisher<LowCmdMsg> cmd_pub_{kLowCmdTopic};
 
-  std::atomic<State> state_{State::kIdle};
-  std::atomic<bool> finished_{false}, failed_{false}, quit_policy_{false}, policy_ended_{false};
-  std::atomic<uint64_t> rl_epoch_{0}, policy_fault_epoch_{0};
+  std::atomic<Mode> mode_{Mode::Passive};
+  std::atomic<bool> finished_{false}, failed_{false}, lost_authority_{false}, quit_policy_{false}, policy_ended_{false};
+  std::atomic<uint64_t> rl_epoch_{0};
   std::mutex epoch_mutex_;
   std::condition_variable epoch_cv_;
   mutable std::mutex target_mutex_, event_mutex_;
-  std::shared_ptr<const PolicyTarget> target_;
+  std::shared_ptr<const PolicyTarget> target_;  // newest target of the policy thread
+  uint64_t policy_fault_epoch_ = 0;             // RL episode in which the policy thread failed; 0 = none
+  std::string policy_fault_;                    // and why
   std::vector<std::string> events_;
 
   DurationStats control_period_, policy_period_, state_age_, target_age_, inference_;
@@ -118,7 +120,13 @@ class Controller {
   std::thread control_thread_, policy_thread_;
 };
 
-// q_target = q_default + action_scale * action, policy order -> config joint order; no clip, no clamp (O12).
-std::array<float, kJoints> action_to_target(const Config& cfg, const std::array<float, kJoints>& action);
+// q_target = q_default + action_scale * action, policy order -> config joint order; no clip, no clamp: the training has none.
+JointTarget action_to_target(const Config& cfg, const std::array<float, kJoints>& action);
+JointTarget default_pose(const Config& cfg);
+
+// LowCmd content, config joint order -> SDK slots. The slots without a motor stay mode 0, all zero.
+// FixStand and RL: q = target with the training gains, dq = tau = 0. Passive: the same law with kp = 0, q = 0, kd = 3.
+JointCommand position_command(const Config& cfg, const JointTarget& q_target);
+JointCommand passive_command(const Config& cfg);
 
 }  // namespace g1
