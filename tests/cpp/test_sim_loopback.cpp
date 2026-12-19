@@ -1,5 +1,8 @@
 // DEP-005: g1_sim over real DDS (domain 1, lo): rate, held start, refusal of bad commands, command effect,
-// command gap, fixed network, virtual gamepad.
+// command gap, fixed network, virtual gamepad, video.
+#include <sys/stat.h>
+
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -34,6 +37,61 @@ int main(int, char** argv) {
     CHECK(p.wait_exit(5000) == 2);
     CHECK(p.text.find("unknown option") != std::string::npos);
   }
+
+#ifdef G1_TEST_VIDEO
+  // video: one frame per 1/30 s of simulation time from t = 0, read back by ffprobe; upright (the bright horizon in the
+  // upper half of the first frame); a held start gives one frame; an exclusive option; a file ffmpeg cannot write.
+  // Rendered by Mesa's llvmpipe on the CPU, so that the test needs no GPU and no display.
+  {
+    setenv("__EGL_VENDOR_LIBRARY_FILENAMES", G1_MESA_EGL_VENDOR, 1);
+    setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+    const std::string ffmpeg = G1_FFMPEG;  // g1_sim finds the ffmpeg that CMake checked first on PATH
+    const char* path = getenv("PATH");
+    setenv("PATH", (ffmpeg.substr(0, ffmpeg.rfind('/')) + ":" + (path ? path : "/usr/bin:/bin")).c_str(), 1);
+    unsetenv("DISPLAY");
+    unsetenv("WAYLAND_DISPLAY");
+    const std::string video = "/tmp/g1_test_video_" + std::to_string(getpid()) + ".mp4";
+    const auto frames = [](const std::string& text) {
+      const auto at = text.find(".mp4: ");
+      return at == std::string::npos ? -1 : std::stoi(text.substr(at + 6));
+    };
+    const auto output = [](const std::string& exe, const std::vector<std::string>& args) {  // without a shell
+      Process p(exe, args, 20);
+      return p.wait_exit(20000) == 0 ? p.text : std::string();
+    };
+    const auto probe = [&] {  // width,height,frame rate,frames as encoded
+      return output(G1_FFPROBE, {"-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                                 "stream=width,height,r_frame_rate,nb_read_frames", "-of", "csv=p=0", video});
+    };
+    const auto brightest_row = [&] {  // of the first frame shrunk to 10 gray rows, 0 at the top
+      const std::string rows = output(G1_FFMPEG, {"-loglevel", "error", "-i", video, "-frames:v", "1", "-vf",
+                                                  "scale=1:10:flags=area,format=gray", "-f", "rawvideo", "-"});
+      if (rows.size() != 10) return -1;
+      const auto brighter = [](char a, char b) { return static_cast<unsigned char>(a) < static_cast<unsigned char>(b); };
+      return static_cast<int>(std::max_element(rows.begin(), rows.end(), brighter) - rows.begin());
+    };
+    Process r(sim, {"--duration", "1", "--record", video}, 40);
+    CHECK(r.wait_exit(35000) == 0);
+    const auto steps_at = r.text.find(" physics steps");
+    const auto steps_from = steps_at == std::string::npos ? 0 : r.text.rfind(' ', steps_at - 1) + 1;
+    const long steps = steps_at == std::string::npos ? -1 : std::stol(r.text.substr(steps_from, steps_at - steps_from));
+    const int expected = static_cast<int>(std::floor(static_cast<double>(steps) * 0.002 * 30 + 1e-9)) + 1;  // t = 0, 1/30, ... of sim time
+    CHECK(steps > 450 && frames(r.text) == expected);
+    CHECK(probe() == "1280,720,30/1," + std::to_string(expected) + "\n");
+    CHECK(brightest_row() >= 0 && brightest_row() < 5);
+    Process h(sim, {"--hold-until-cmd", "--duration", "0.5", "--record", video}, 40);
+    CHECK(h.wait_exit(35000) == 0);
+    CHECK(frames(h.text) == 1);
+    CHECK(probe() == "1280,720,30/1,1\n");
+    unlink(video.c_str());
+    Process v(sim, {"--viewer", "--record", video}, 5);
+    CHECK(v.wait_exit(5000) == 2);
+    CHECK(v.text.find("--viewer and --record are exclusive") != std::string::npos);
+    Process f(sim, {"--duration", "0.2", "--record", "/nonexistent_dir/video.mp4"}, 40);
+    CHECK(f.wait_exit(35000) == 1);
+    CHECK(f.text.find("video /nonexistent_dir/video.mp4 failed") != std::string::npos);
+  }
+#endif
 
   const Config cfg = Config::load(G1_SOURCE_DIR "/config/g1_23dof_p01.yaml");
   JointCommand cmd;

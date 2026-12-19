@@ -24,6 +24,9 @@
 #ifdef G1_WITH_VIEWER
 #include "sim/viewer.h"
 #endif
+#ifdef G1_WITH_RECORDER
+#include "sim/recorder.h"
+#endif
 
 #ifndef G1_WITH_VIEWER
 namespace g1 {
@@ -42,7 +45,7 @@ struct BandEvent {
 };
 
 struct Options {
-  std::string config, scene, log, init_state;
+  std::string config, scene, log, init_state, record;
   bool band = false, gamepad = false, hold = false, viewer = false;
   double duration = 0;  // wall seconds, 0 = until SIGINT/SIGTERM
   std::vector<BandEvent> band_schedule;
@@ -50,14 +53,15 @@ struct Options {
 
 const char* kUsage =
     "g1_sim [--viewer] [--init training | --init-state FILE] [--band on|off] [--band-schedule FILE] [--gamepad]\n"
-    "       [--hold-until-cmd] [--duration SECONDS] [--log FILE] [--config FILE] [--scene FILE]\n"
+    "       [--hold-until-cmd] [--duration SECONDS] [--log FILE] [--record FILE.mp4] [--config FILE] [--scene FILE]\n"
     "  DDS: domain 1, interface lo (fixed). Starts from the training initial state by default.\n"
     "  --viewer         MuJoCo window (only if built with -DG1_VIEWER=ON); closing it ends the simulator\n"
     "  --init-state     one line 'qpos,qvel' (59 numbers, MuJoCo order) instead of the training initial state\n"
     "  --band on        virtual band holds the robot; terminal or window keys: 7 lift, 8 lower, 9 release/attach\n"
     "  --band-schedule  lines 't,length' or 't,release' (simulation time in s, band length in m); implies --band on\n"
     "  --gamepad        terminal keys operate a virtual wireless remote in LowState; without it the remote bytes are zero\n"
-    "  --hold-until-cmd physics frozen, LowState published, until the first valid LowCmd\n";
+    "  --hold-until-cmd physics frozen, LowState published, until the first valid LowCmd\n"
+    "  --record         video of the run, 1280x720 at 30 frames per simulated second, H.264 MP4 (needs ffmpeg)\n";
 
 double to_double(const std::string& s, const std::string& what) {
   size_t n = 0;
@@ -130,6 +134,8 @@ Options parse(int argc, char** argv) {
       if (o.duration <= 0) throw std::runtime_error("--duration must be > 0");
     } else if (a == "--log") {
       o.log = value();
+    } else if (a == "--record") {
+      o.record = value();
     } else if (a == "--config") {
       o.config = value();
     } else if (a == "--scene") {
@@ -139,6 +145,10 @@ Options parse(int argc, char** argv) {
     }
   }
   if (init_training && !o.init_state.empty()) throw std::runtime_error("--init and --init-state are exclusive");
+  if (o.viewer && !o.record.empty()) throw std::runtime_error("--viewer and --record are exclusive");
+#ifndef G1_WITH_RECORDER
+  if (!o.record.empty()) throw std::runtime_error("--record: this binary was built without recording (needs libEGL.so.1)");
+#endif
 #ifndef G1_WITH_VIEWER
   if (o.viewer) throw std::runtime_error("--viewer: this binary was built without the viewer (cmake -DG1_VIEWER=ON, needs GLFW)");
 #endif
@@ -185,6 +195,13 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
   auto terminal = std::make_unique<g1::TerminalKeys>();
 #ifdef G1_WITH_VIEWER
   if (viewer) viewer->load(phys.model());
+#endif
+#ifdef G1_WITH_RECORDER
+  std::unique_ptr<g1::Recorder> recorder;
+  if (!o.record.empty()) {
+    recorder = std::make_unique<g1::Recorder>(phys.model(), o.record);
+    recorder->offer(phys.data());  // frame 0: the state at t = 0, before the first step
+  }
 #endif
   if (o.band) std::printf("%s\n", g1::kBandKeyHelp), std::fflush(stdout);
   if (o.gamepad) std::printf("%s\n", g1::kGamepadKeyHelp), std::fflush(stdout);
@@ -258,6 +275,9 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
 #ifdef G1_WITH_VIEWER
     if (viewer) viewer->show(phys.data());
 #endif
+#ifdef G1_WITH_RECORDER
+    if (recorder) recorder->offer(phys.data());
+#endif
     ++cycles;
     next += dt;
     const auto now = clock::now();
@@ -269,6 +289,12 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
   }
   terminal.reset();  // restores the terminal
   log.close();
+#ifdef G1_WITH_RECORDER
+  if (recorder) {  // the run is over: a further Ctrl-C or SIGTERM ends g1_sim at once, also while the video is rendered
+    std::signal(SIGINT, SIG_DFL);
+    std::signal(SIGTERM, SIG_DFL);
+  }
+#endif
   const auto gaps = cmds.gap_summary();
   report_gaps(gaps.unreported, phys.data()->time);
   const double wall = std::chrono::duration<double>(clock::now() - start).count();
@@ -282,6 +308,10 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
       static_cast<unsigned long long>(gaps.count),
       static_cast<double>(gaps.longest_ns) * 1e-6, static_cast<unsigned long long>(write_errors),
       phys.data()->qpos[2]);
+#ifdef G1_WITH_RECORDER
+  // after the summary: rendering takes time that is not part of the run
+  if (recorder && !recorder->finish()) g1::finish_process(1);
+#endif
   g1::finish_process(0);
 }
 }  // namespace

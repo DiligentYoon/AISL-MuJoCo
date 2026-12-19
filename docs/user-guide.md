@@ -66,6 +66,25 @@ The viewer needs an X11 display with OpenGL. It shows a **copy** of the simulati
 - Pause, reset and dragging in the window do not reach the physics; only the band keys do.
 - The same build still runs headless without `--viewer`.
 
+### Video
+
+`--record FILE.mp4` saves a video of the run: 1280×720, 30 frames per simulated second, H.264. It opens no window and needs no display. `g1_sim` has the option when `libEGL.so.1` was found at build time; the recording needs an EGL driver with the surfaceless platform (NVIDIA and Mesa have it) and `ffmpeg` with the `libx264` encoder at run time. The camera follows the pelvis from the front left.
+
+```bash
+./build/g1_sim --init training --hold-until-cmd --record /tmp/g1_walk.mp4      # terminal 1
+./build/g1_ctrl --command 0.5,0,0                                              # terminal 2
+```
+
+| Step | Where | Key | Expected |
+|---|---|---|---|
+| 1 | controller | – | `start checks passed, FixStand: moving to the default pose` |
+| 2 | controller | `r` at once | `FixStand -> RL: user`; the robot walks. FixStand does not balance a robot without the band |
+| 3 | controller | `w` `s` `j` `l` | the robot walks and turns |
+| 4 | simulator | `Ctrl-C`, once | summary line, `rendering N video frames`, then `video /tmp/g1_walk.mp4: N frames, … s at 30 fps` |
+| 5 | controller | `q` | the controller ends |
+
+Ending the simulator before the controller keeps the robot's fall out of the video. During the run the simulator only copies the pose of each frame; the frames are rendered after the run, which takes a while, about 0.1 s per frame without a GPU. A second `Ctrl-C` while rendering ends `g1_sim` and ffmpeg at once, without a usable video. Without a GPU, Mesa's software renderer can draw dark streaks on the floor. A GIF: `ffmpeg -i /tmp/g1_walk.mp4 -vf "fps=15,scale=640:-1" /tmp/g1_walk.gif`.
+
 ## 5. Run the Policy Alone
 
 The robot stands in the training initial pose, and the physics wait for the first command of the controller.
@@ -155,6 +174,7 @@ Either program prints its options for an unknown one, e.g. `./build/g1_sim --hel
 | `g1_sim` | |
 |---|---|
 | `--viewer` | MuJoCo window, only in a build with `-DG1_VIEWER=ON` |
+| `--record FILE.mp4` | [video](#video) of the run; not together with `--viewer` |
 | `--init training` | training initial pose (default) |
 | `--init-state FILE` | one line `qpos,qvel` (59 numbers, MuJoCo order) |
 | `--hold-until-cmd` | physics frozen, `LowState` published, until the first valid `LowCmd` |
