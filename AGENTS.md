@@ -2,11 +2,11 @@
 
 Simulation and pre-deployment verification platform for the Unitree G1 (23-DoF, `mode_machine` 10), C++17 / CMake: the MuJoCo simulator `g1_sim` and the controller `g1_ctrl`, connected by the SDK2 / DDS messages of the real robot. Start with `README.md`; details are in `docs/`.
 
-The hardware mode in `g1_ctrl` is untested and not developed here; operation on a robot belongs to a separate repository.
+`g1_ctrl` runs in simulation only; operation on a robot belongs to a separate repository.
 
 ## Hard boundaries
-- **Agents never run the hardware path.** Never start `g1_ctrl --mode hw`, not on loopback and not in a copy either; never touch the robot network, acquire control of the robot or send commands to it. People do all hardware steps. The only `--mode hw` command lines in this repository are the refusal cases of `tests/cpp/test_ctrl_cli.cpp`: each one ends in the argument parser, before any network is opened. Add no others.
-- Simulation uses DDS domain **1** on **`lo`** only, as compiled constants. Hardware uses domain **0** on an explicitly named interface. Do not weaken the command-line checks that keep them apart, also not in seeded defects.
+- **Agents never touch a robot.** Never touch the robot network, acquire control of the robot or send commands to it. Add no hardware path to `g1_ctrl`. People do all hardware steps.
+- Simulation uses DDS domain **1** on **`lo`** only, as compiled constants (`common/sim_network.h`). Do not make them configurable, also not in seeded defects.
 - Run simulator and controller under `timeout -k 5 <s>`, one pair at a time. Stop only processes you started.
 - No `sudo`. Ask before installing anything, opening a window, or pushing.
 - `refs/` (ignored by git) may hold clones of other projects for reading. Never build or run anything in it. Code taken from elsewhere is recorded in `THIRD_PARTY.md` with source, commit and license.

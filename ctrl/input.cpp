@@ -10,7 +10,7 @@
 namespace g1 {
 
 const char* const kKeyHelp =
-    "keys: a arm | f FixStand | r RL | space stop (Passive) | q exit | w/s vx +/-0.1 | j/l wz +/-0.1";
+    "keys: f FixStand | r RL | q exit | w/s vx +/-0.1 | j/l wz +/-0.1";
 
 void RequestQueue::push(char c) {
   const std::lock_guard<std::mutex> lock(mutex_);
@@ -22,13 +22,11 @@ Requests RequestQueue::drain() {
   {
     const std::lock_guard<std::mutex> lock(mutex_);
     for (char c : keys_) {
-      r.arm |= c == 'a';
       r.fixstand |= c == 'f';
       r.rl |= c == 'r';
     }
     keys_.clear();
   }
-  r.stop = stop_.exchange(false);
   r.exit = exit_.exchange(false);
   return r;
 }
@@ -36,10 +34,8 @@ Requests RequestQueue::drain() {
 bool handle_key(char c, RequestQueue& q, CommandSource& command, std::string& message) {
   double dvx = 0, dwz = 0;
   switch (c) {
-    case 'a': q.arm(); return true;
     case 'f': q.fixstand(); return true;
     case 'r': q.rl(); return true;
-    case ' ': q.stop(); return true;
     case 'q': q.exit(); return true;
     case 'w': dvx = 0.1; break;
     case 's': dvx = -0.1; break;

@@ -20,6 +20,7 @@
 #include "common/state_io.h"
 #include "sim/band_keys.h"
 #include "sim/physics.h"
+#include "sim/virtual_gamepad.h"
 #ifdef G1_WITH_VIEWER
 #include "sim/viewer.h"
 #endif
@@ -42,19 +43,20 @@ struct BandEvent {
 
 struct Options {
   std::string config, scene, log, init_state;
-  bool band = false, hold = false, viewer = false;
+  bool band = false, gamepad = false, hold = false, viewer = false;
   double duration = 0;  // wall seconds, 0 = until SIGINT/SIGTERM
   std::vector<BandEvent> band_schedule;
 };
 
 const char* kUsage =
-    "g1_sim [--viewer] [--init training | --init-state FILE] [--band on|off] [--band-schedule FILE] [--hold-until-cmd] \n"
-    "       [--duration SECONDS] [--log FILE] [--config FILE] [--scene FILE]\n"
+    "g1_sim [--viewer] [--init training | --init-state FILE] [--band on|off] [--band-schedule FILE] [--gamepad]\n"
+    "       [--hold-until-cmd] [--duration SECONDS] [--log FILE] [--config FILE] [--scene FILE]\n"
     "  DDS: domain 1, interface lo (fixed). Starts from the training initial state by default.\n"
     "  --viewer         MuJoCo window (only if built with -DG1_VIEWER=ON); closing it ends the simulator\n"
     "  --init-state     one line 'qpos,qvel' (59 numbers, MuJoCo order) instead of the training initial state\n"
     "  --band on        virtual band holds the robot; terminal or window keys: 7 lift, 8 lower, 9 release/attach\n"
     "  --band-schedule  lines 't,length' or 't,release' (simulation time in s, band length in m); implies --band on\n"
+    "  --gamepad        terminal keys operate a virtual wireless remote in LowState; without it the remote bytes are zero\n"
     "  --hold-until-cmd physics frozen, LowState published, until the first valid LowCmd\n";
 
 double to_double(const std::string& s, const std::string& what) {
@@ -119,6 +121,8 @@ Options parse(int argc, char** argv) {
       o.init_state = value();
     } else if (a == "--viewer") {
       o.viewer = true;
+    } else if (a == "--gamepad") {
+      o.gamepad = true;
     } else if (a == "--hold-until-cmd") {
       o.hold = true;
     } else if (a == "--duration") {
@@ -177,11 +181,13 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
 
   const auto dt = std::chrono::nanoseconds(2'000'000);  // = timing.physics_dt, checked by Config and Physics
   g1::KeyQueue keys;
+  g1::VirtualGamepad gamepad;
   auto terminal = std::make_unique<g1::TerminalKeys>();
 #ifdef G1_WITH_VIEWER
   if (viewer) viewer->load(phys.model());
 #endif
   if (o.band) std::printf("%s\n", g1::kBandKeyHelp), std::fflush(stdout);
+  if (o.gamepad) std::printf("%s\n", g1::kGamepadKeyHelp), std::fflush(stdout);
   double f_other[3] = {0, 0, 0};  // of the last three completed steps, as the ContactSensor history of the P01 termination
   const auto start = clock::now();
   auto next = start;
@@ -196,16 +202,21 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
       std::printf("g1_sim: t %.3f band %s %.3f\n", phys.data()->time, e.release ? "released" : "length", e.length);
       std::fflush(stdout);
     }
-    if (o.band) {
+    if (o.band || o.gamepad) {
       terminal->read_into(keys);
 #ifdef G1_WITH_VIEWER
       if (viewer) viewer->take_keys(keys);
 #endif
-      for (char c : keys.take())
-        if (g1::band_key(phys.band, c)) {
+      for (char c : keys.take()) {
+        if (o.band && g1::band_key(phys.band, c)) {
           std::printf("g1_sim: t %.3f band %s, length %.1f m\n", phys.data()->time, phys.band.enabled ? "attached" : "released", phys.band.length);
           std::fflush(stdout);
         }
+        if (o.gamepad && gamepad.key(c)) {
+          std::printf("g1_sim: t %.3f gamepad key '%c', left stick y %.2f, right stick x %.2f\n", phys.data()->time, c, gamepad.left_y(), gamepad.right_x());
+          std::fflush(stdout);
+        }
+      }
     }
     const auto cmd = cmds.latest();
     int64_t age = -1;
@@ -228,7 +239,8 @@ void report_gaps(const std::vector<int64_t>& gaps_ns, double t) {
     }
     const bool held = o.hold && !cmd;
     const bool row = log.is_open() && phys.steps() % 5 == 0 && !held;
-    const g1::RobotState s = held ? phys.observe() : phys.step(cmd ? &cmd->value : nullptr);
+    g1::RobotState s = held ? phys.observe() : phys.step(cmd ? &cmd->value : nullptr);
+    if (o.gamepad) s.remote = gamepad.next_packet();
     if (!pub.Write(g1::encode(s))) ++write_errors;
     if (log.is_open() && !held) {
       const auto c = phys.contacts();

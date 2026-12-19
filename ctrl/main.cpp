@@ -1,4 +1,5 @@
-// g1_ctrl: unified G1 controller for simulation (domain 1 / lo, compiled in) and hardware (domain 0, named interface).
+// g1_ctrl: G1 controller for the simulator, DDS domain 1 on lo (compiled in). Exit codes: 0 finished as requested,
+// 1 start refused or error, 2 bad command line, 3 another LowCmd publisher appeared.
 #include <atomic>
 #include <csignal>
 #include <cstdio>
@@ -9,7 +10,6 @@
 
 #include "common/sim_network.h"
 #include "ctrl/controller.h"
-#include "ctrl/hw_authority.h"
 #include "ctrl/policy/onnx_policy.h"
 
 namespace {
@@ -17,16 +17,12 @@ std::atomic<bool> g_exit{false};  // set by signal handlers, on whichever thread
 static_assert(std::atomic<bool>::is_always_lock_free);
 
 const char* kUsage =
-    "g1_ctrl --mode sim|hw [--network NIC] [--entry passive|rl] [--command VX,VY,WZ | --command-schedule FILE]\n"
-    "        [--config FILE] [--log FILE]\n"
-    "  --mode sim   DDS domain 1 on lo (fixed)\n"
-    "  --mode hw    DDS domain 0 on --network NIC (required; not lo); operated by a human only\n"
-    "  --entry rl   arm directly into RL (simulation only, with g1_sim --hold-until-cmd)\n"
+    "g1_ctrl [--command VX,VY,WZ | --command-schedule FILE] [--config FILE] [--log FILE]\n"
+    "  simulation only: DDS domain 1 on lo (fixed); start checks for 2 s, then FixStand\n"
     "  --log        policy ticks as CSV, written at exit\n";
 
 struct Options {
-  std::string mode, network, config = G1_SOURCE_DIR "/config/g1_23dof_p01.yaml", log, command, schedule;
-  g1::Entry entry = g1::Entry::kPassive;
+  std::string config = G1_SOURCE_DIR "/config/g1_23dof_p01.yaml", log, command, schedule;
 };
 
 Options parse(int argc, char** argv) {
@@ -39,26 +35,13 @@ Options parse(int argc, char** argv) {
       if (v.empty()) throw std::runtime_error("empty value for " + a);
       return v;
     };
-    if (a == "--mode") o.mode = value();
-    else if (a == "--network") o.network = value();
-    else if (a == "--config") o.config = value();
+    if (a == "--config") o.config = value();
     else if (a == "--log") o.log = value();
     else if (a == "--command") o.command = value();
     else if (a == "--command-schedule") o.schedule = value();
-    else if (a == "--entry") {
-      const auto v = value();
-      if (v != "passive" && v != "rl") throw std::runtime_error("--entry passive|rl");
-      o.entry = v == "rl" ? g1::Entry::kRl : g1::Entry::kPassive;
-    } else throw std::runtime_error("unknown option " + a);
+    else throw std::runtime_error("unknown option " + a);
   }
-  if (o.mode != "sim" && o.mode != "hw") throw std::runtime_error("--mode sim|hw is required");
   if (!o.command.empty() && !o.schedule.empty()) throw std::runtime_error("--command and --command-schedule are exclusive");
-  if (o.mode == "sim" && !o.network.empty()) throw std::runtime_error("--network is not accepted in sim mode (domain 1 / lo is fixed)");
-  if (o.mode == "hw") {
-    if (o.network.empty()) throw std::runtime_error("--mode hw requires --network NIC");
-    if (o.network == "lo" || o.network.rfind("127.", 0) == 0 || o.network == "localhost") throw std::runtime_error("--mode hw refuses the loopback interface");
-    if (o.entry == g1::Entry::kRl) throw std::runtime_error("--entry rl is simulation only");
-  }
   return o;
 }
 
@@ -86,22 +69,14 @@ void write_log(const std::string& path, const g1::Config& cfg, const std::deque<
 int run(const Options& o) {
   const g1::Config cfg = g1::Config::load(o.config);
   g1::ControllerOptions opt;
-  opt.hardware = o.mode == "hw";
-  opt.entry = o.entry;
   opt.record = !o.log.empty();
-  opt.policy = std::make_shared<g1::OnnxPolicy>(cfg);  // file hash, names and dimensions are checked before anything starts
+  opt.policy = std::make_shared<g1::OnnxPolicy>(cfg);  // names and dimensions are checked, and it runs once, before anything starts
   if (o.schedule.empty()) opt.command = std::make_shared<g1::FixedCommand>(cfg.policy, o.command.empty() ? "0,0,0" : o.command);
   else opt.command = std::make_shared<g1::ScheduleCommand>(cfg.policy, o.schedule);
 
-  if (opt.hardware) {
-    unsetenv("CYCLONEDDS_URI");
-    unitree::robot::ChannelFactory::Instance()->Init(cfg.hw_domain, o.network);
-    opt.authority = g1::start_motion_service_check();
-  } else {
-    g1::init_sim_network();
-  }
-  std::printf("g1_ctrl: mode %s, domain %d, interface %s, IDLE (nothing is published until armed)\n%s\n", o.mode.c_str(),
-              opt.hardware ? cfg.hw_domain : g1::kSimDomain, opt.hardware ? o.network.c_str() : g1::kSimInterface, g1::kKeyHelp);
+  g1::init_sim_network();
+  std::printf("g1_ctrl: simulation, domain %d, interface %s; start checks for 2 s, then FixStand\n%s\n", g1::kSimDomain,
+              g1::kSimInterface, g1::kKeyHelp);
   std::fflush(stdout);
 
   auto& ctrl = *new g1::Controller(cfg, opt);  // never destroyed, see controller.h
@@ -129,7 +104,7 @@ int run(const Options& o) {
   std::printf("%s", ctrl.timing_report().c_str());
   if (!o.log.empty()) write_log(o.log, cfg, ctrl.records());
   if (ctrl.failed()) return 1;
-  return ctrl.final_state() == g1::State::kSilent ? 3 : 0;
+  return ctrl.lost_authority() ? 3 : 0;
 }
 }  // namespace
 
@@ -142,7 +117,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   for (int s : {SIGINT, SIGTERM, SIGHUP}) std::signal(s, [](int) { g_exit = true; });  // request the exit sequence
-  std::signal(SIGPIPE, SIG_IGN);  // a closed output pipe must not end a controller that is holding the robot
+  std::signal(SIGPIPE, SIG_IGN);  // a closed output pipe must not end the controller without its exit sequence
   int code = 1;
   try {
     code = run(o);

@@ -19,7 +19,7 @@ using LowCmdMsg = unitree_hg::msg::dds_::LowCmd_;
 
 inline constexpr const char* kLowStateTopic = "rt/lowstate";
 inline constexpr const char* kLowCmdTopic = "rt/lowcmd";
-inline constexpr uint8_t kModeMachine = 10;  // G1 23-DoF, model g1_23dof_mode_10
+inline constexpr uint8_t kModeMachine = 10;  // G1 23-DoF, model g1_23dof_mode_10: what the simulator sends and accepts
 inline constexpr uint8_t kModePr = 0;       // ankle slots are pitch/roll
 
 int64_t now_ns();  // steady clock
@@ -33,13 +33,16 @@ uint32_t message_crc(const LowStateMsg& m);
 uint32_t message_crc(const LowCmdMsg& m);
 
 LowStateMsg encode(const RobotState& s);  // CRC set
-LowCmdMsg encode(const JointCommand& c);  // CRC set; mode_machine 10, mode_pr 0; unused slots forced to zero (D3)
+// CRC set; mode_pr 0; unused slots forced to zero (D3). The controller passes the mode_machine of the newest LowState,
+// as the Unitree SDK does.
+LowCmdMsg encode(const JointCommand& c, uint8_t mode_machine);
 
 enum class Reject { kNone, kCrc, kNotFinite, kQuaternion, kBadModeMachine, kBadModePr, kCount };
 const char* to_string(Reject r);
 
 // Full validity check (§4.3 "Admission"); `out` is written only when the result is kNone.
-// Every float of the message must be finite, also in the slots that are not used.
+// Every float of the message must be finite, also in the slots that are not used. mode_machine and mode_pr are checked
+// only in LowCmd (the simulator's input); in LowState they are passed on unchecked, as on the robot.
 Reject decode(const LowStateMsg& m, RobotState& out);
 Reject decode(const LowCmdMsg& m, JointCommand& out);
 

@@ -74,7 +74,11 @@ int main() {
   refused(replaced(y, "unused_slots: [13,", "unused_slots: [12,"), "unused slot");
   refused(replaced(y, "exit_damping_s: 2.0", "exit_damping_s: 2.0, extra: 1"), "unknown key");
   refused(replaced(y, "gains: training", "gains: rl_lab"), "gains");
-  refused(replaced(y, "hw: {domain: 0}", "hw: {domain: 1}"), "hw.domain");
+  // keys the controller does not have
+  refused(replaced(y, "timing: {", "hw: {domain: 0}\ntiming: {"), "unknown key config.hw");
+  refused(replaced(y, "exit_damping_s: 2.0", "exit_damping_s: 2.0, bad_orientation_rad: 1.0"), "unknown key fsm.bad_orientation_rad");
+  refused(replaced(y, "state_timeout: 0.02", "state_timeout: 0.02, target_timeout: 0.03"), "unknown key timing.target_timeout");
+  refused(replaced(y, "  input: observations", "  sha256: 0\n  input: observations"), "unknown key policy.sha256");
   refused("{", "YAML syntax");
   return test_result("test_config");
 }

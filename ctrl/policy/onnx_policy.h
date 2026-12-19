@@ -11,7 +11,7 @@ namespace g1 {
 
 class OnnxPolicy : public Policy {
  public:
-  // Checks the ONNX file (hash, names, dimensions) and runs it once, so that the first real step is not slower.
+  // Checks the ONNX file (names, types, dimensions) and runs it once, so that the first real step is not slower.
   explicit OnnxPolicy(const Config& cfg) : runner_(cfg.policy), obs_(cfg) {
     runner_.run(std::vector<float>(static_cast<size_t>(cfg.policy.obs_dim()), 0.f), raw_);
   }

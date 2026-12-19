@@ -107,10 +107,11 @@ int main() {
   const RobotState s = sample_state();
   const JointCommand c = sample_cmd();
   const LowStateMsg ms = encode(s);
-  const LowCmdMsg mc = encode(c);
+  const LowCmdMsg mc = encode(c, kModeMachine);
 
   // fixed HG wire positions: slot i is motor i; quaternion w first
   CHECK(mc.mode_machine() == 10 && mc.mode_pr() == 0 && mc.motor_cmd()[15].q() == c.q[15] && mc.motor_cmd()[26].kp() == c.kp[26]);
+  CHECK(encode(c, 4).mode_machine() == 4);  // the controller passes on what LowState says
   CHECK(ms.motor_state()[6].q() == s.q[6] && ms.imu_state().quaternion()[0] == 0.5f && ms.imu_state().quaternion()[1] == -0.5f);
   for (int i = kSlots; i < 35; ++i) CHECK(mc.motor_cmd()[i].mode() == 0 && mc.motor_cmd()[i].kp() == 0);
 
@@ -154,8 +155,13 @@ int main() {
   corrupted<C, JointCommand>(LowCmdMsg(), [](C&) {}, "default message");
   corrupted<S, RobotState>(LowStateMsg(), [](S&) {}, "default message");
 
-  invalid<S, RobotState>(ms, [](S& m) { m.mode_machine(4); }, Reject::kBadModeMachine);
-  invalid<S, RobotState>(ms, [](S& m) { m.mode_pr(1); }, Reject::kBadModePr);
+  {  // LowState: mode_machine and mode_pr are passed on, not checked, as on the robot
+    S other = ms;
+    other.mode_machine(4), other.mode_pr(1);
+    other.crc(message_crc(other));
+    RobotState out;
+    CHECK(decode(other, out) == Reject::kNone && out.mode_machine == 4 && out.mode_pr == 1);
+  }
   invalid<S, RobotState>(ms, [&](S& m) { m.motor_state()[28].q(nan); }, Reject::kNotFinite);
   invalid<S, RobotState>(ms, [&](S& m) { m.motor_state()[0].dq(inf); }, Reject::kNotFinite);
   invalid<S, RobotState>(ms, [&](S& m) { m.motor_state()[7].tau_est(nan); }, Reject::kNotFinite);

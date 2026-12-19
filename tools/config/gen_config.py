@@ -41,8 +41,7 @@ def build(spec):
          "# FOR SIMULATION. Which policy and which robot these values fit: docs/configuration.md, 'Robot version and policy'",
          "robot: {name: g1_23dof, mode_machine: 10, mode_pr: 0}",
          f"timing: {{physics_dt: {f(t['physics_dt'])}, ctrl_dt: 0.002, decimation: {t['decimation']}, policy_dt: {f(t['step_dt'])}, "
-         "state_timeout: 0.02, target_timeout: 0.03, first_target_timeout: 0.02}",
-         "hw: {domain: 0}",
+         "state_timeout: 0.02}",
          "joints:"]
     for n in sorted(names, key=lambda n: slot_of[n]):
         i = idx[n]
@@ -54,8 +53,6 @@ def build(spec):
     L += [f"unused_slots: [{', '.join(str(s) for s in unused)}]   # mode 0, all-zero command (D3)",
           "policy:",
           f"  onnx: ../policies/{os.path.basename(o['path'])}   # relative to this file; not in the repository",
-          f"  sha256: {o['sha256']}",
-          f"  checkpoint_sha256: {o['checkpoint_sha256']}",
           f"  input: {o['inputs'][0]['name']}",
           f"  output: {o['outputs'][0]['name']}",
           f"  obs: {{arm: {p['observation_space']['arm']}, leg: {p['observation_space']['leg']}}}",
@@ -63,12 +60,12 @@ def build(spec):
           f"  order: {{arm: [{', '.join(spec['joints']['arm_names'])}], leg: [{', '.join(spec['joints']['leg_names'])}]}}",
           f"  history: {p['history_length']}",
           "  history_init: zeros",
-          f"  action_scale: {f(p['action_scale_factor']['arm'])}   # q_des = q_default + scale * a; no clip, no clamp (O12)",
+          f"  action_scale: {f(p['action_scale_factor']['arm'])}   # q_des = q_default + scale * a; no clip, no clamp",
           f"  phase_period_s: {f(2 * p['time_period'])}",
           f"  command: {{vx: [{f(p['command_ranges']['lin_vel_x'][0])}, {f(p['command_ranges']['lin_vel_x'][1])}], "
           f"vy: [{f(p['command_ranges']['lin_vel_y'][0])}, {f(p['command_ranges']['lin_vel_y'][1])}], "
           f"wz: [{f(p['command_ranges']['ang_vel_z'][0])}, {f(p['command_ranges']['ang_vel_z'][1])}]}}",
-          "fsm: {passive: {kd: 3.0}, fixstand: {duration_s: 3.0, gains: training}, bad_orientation_rad: 1.0, exit_damping_s: 2.0}",
+          "fsm: {passive: {kd: 3.0}, fixstand: {duration_s: 3.0, gains: training}, exit_damping_s: 2.0}",
           ""]
     assert p["action_scale_factor"]["arm"] == p["action_scale_factor"]["leg"]
     return "\n".join(L)

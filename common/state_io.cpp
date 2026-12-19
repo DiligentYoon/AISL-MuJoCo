@@ -123,10 +123,10 @@ uint32_t message_crc(const LowStateMsg& m) {
   return crc_of(w);
 }
 
-LowCmdMsg encode(const JointCommand& c) {
+LowCmdMsg encode(const JointCommand& c, uint8_t mode_machine) {
   LowCmdMsg m;
   m.mode_pr(kModePr);
-  m.mode_machine(kModeMachine);
+  m.mode_machine(mode_machine);
   for (size_t i = 0; i < kSlots; ++i) {
     if (std::find(kUnusedSlots.begin(), kUnusedSlots.end(), static_cast<int>(i)) != kUnusedSlots.end()) continue;
     auto& a = m.motor_cmd()[i];
@@ -180,8 +180,6 @@ const char* to_string(Reject r) {
 
 Reject decode(const LowStateMsg& m, RobotState& out) {
   if (m.crc() != message_crc(m)) return Reject::kCrc;
-  if (m.mode_machine() != kModeMachine) return Reject::kBadModeMachine;
-  if (m.mode_pr() != kModePr) return Reject::kBadModePr;
   RobotState s;
   s.tick = m.tick();
   s.mode_machine = m.mode_machine();

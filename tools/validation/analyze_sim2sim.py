@@ -1,4 +1,4 @@
-"""DEP-009 evaluation of a directory written by run_sim2sim.py: metrics, acceptance against the protocol, plots.
+"""DEP-009 phase B evaluation of a directory written by run_sim2sim.py: metrics, acceptance against the protocol, plots.
 Usage: python3 -I tools/validation/analyze_sim2sim.py RUN_DIR NEW_OUT_DIR [PROTOCOL.json]      (numpy, matplotlib)
 Exit 0 only for a complete run of a clean commit that meets every criterion.
 
@@ -8,7 +8,7 @@ Definitions (fixed before the formal runs). Time t = LowState tick * 0.002 s.
 - Tilt: angle between projected gravity and -z of the pelvis.
 - Fall: P01 termination, base height <= 0.3 m and, within the last 3 physics steps, a net normal contact force > 1 N on a
   body that is not an ankle link. The simulator logs the largest such force of steps k-3..k-1 with state k.
-- Fall and tilt are judged from the first simulated state to the end of the 20 s (phase A) or to the user stop (phase B).
+- Fall and tilt are judged from the first simulated state to the end of RL (the exit).
 - An episode succeeds if its evidence is complete and it has no fall, fault, unexpected transition or non-finite value.
   Anything missing, damaged or inconsistent in the files makes the episode fail (`evidence` in episodes.csv).
 """
@@ -69,9 +69,9 @@ def timing(text):
     return out
 
 
-A_EVENTS = ["IDLE -> RL: armed (entry rl)", "exit requested: damping, then stop", "RL -> Passive: exit", "exit sequence complete; publishing stopped"]
-B_EVENTS = ["IDLE -> Passive: armed", "Passive -> FixStand: user", "FixStand -> RL: user", "RL -> Passive: user stop",
-            "exit requested: damping, then stop", "exit sequence complete; publishing stopped"]
+STARTED = "start checks passed, FixStand: moving to the default pose"  # the controller starts in FixStand by itself
+EVENTS = [STARTED, "FixStand -> RL: user", "exit requested: damping, then stop", "RL -> Passive: exit",
+          "exit sequence complete; publishing stopped"]
 
 
 def command_at(c, tick):
@@ -95,17 +95,17 @@ def applied_delay(s, c, rows, joints):
     return int(np.isnan(delay).sum()), delay[~np.isnan(delay)]
 
 
-def evaluate(d, phase, proto, command, seed, init_row):
+def evaluate(d, proto, command, seed):
     """(result row, data for the plots or None). Never raises: a problem with the evidence is a failed episode."""
     r = {"episode": os.path.basename(d), "seed": seed, "command": command, "success": False, "evidence": ""}
     try:
-        return measure(d, phase, proto, r, init_row)
+        return measure(d, proto, r)
     except Exception as e:
         r.update(success=False, evidence=f"{type(e).__name__}: {e}")
         return r, None
 
 
-def measure(d, phase, proto, r, init_row):
+def measure(d, proto, r):
     problems = []  # incomplete or inconsistent evidence
     must = lambda ok, what: None if ok else problems.append(what)
     ep = json.load(open(d + "/episode.json"))
@@ -117,73 +117,57 @@ def measure(d, phase, proto, r, init_row):
     ev = events(text)
     names = [n for n, _ in ev]
     tick_of = dict(ev)
-    want = A_EVENTS if phase == "A" else B_EVENTS
-    start = tick_of["IDLE -> RL: armed (entry rl)" if phase == "A" else "FixStand -> RL: user"]
+    start = tick_of["FixStand -> RL: user"]
     stop = next(t for n, t in ev if n.startswith("RL -> "))
     b, tick = base(s), s["tick"]
-    end = round(proto["duration_s"] / DT) if phase == "A" else stop
-    judged = tick <= end  # whole episode
+    judged = tick <= stop  # whole episode
     rl = judged & (tick >= start)
 
     # coverage: every 5th physics step in the simulator log, every policy step in the controller log
-    must(tick[0] == 0 and (np.diff(tick) == 5).all() and tick[-1] >= end, "simulator log has gaps or ends early")
+    must(tick[0] == 0 and (np.diff(tick) == 5).all() and tick[-1] >= stop, "simulator log has gaps or ends early")
     in_rl = c["tick"] <= stop
     ct = c["tick"][in_rl]
     must((c["epoch"] == 1).all() and ct[0] <= start + 10 and ct[-1] >= stop - 15 and (np.diff(ct) >= 0).all() and c["t"][0] == 0
          and np.abs(np.diff(c["t"]) - 0.01).max() < 1e-6,  # t = 0.01 x number of the policy step: a missing row shows
          "controller log has gaps or ends early")
-    must(stop >= end, "RL ended early")
     steps = c[["vx", "vy", "wz"]]
     planned = np.abs(steps - np.array(command)).max(1) < 1e-4
-    if phase == "A":
-        must(planned.all(), "command differs from the plan")
-        must([float(x) for x in open(d + "/init.csv").read().split(",")] == init_row, "initial state is not that of the table")
-        must(np.abs(s[["x", "y", "z", "qw", "qx", "qy", "qz"]][0] - init_row[:7]).max() < 1e-6, "simulator did not start from the initial state")
-        joint = [n[2:] for n in s.names if n.startswith("q_")]
-        order = INIT_NAMES.index
-        first = np.concatenate([s[["vx_w", "vy_w", "vz_w", "wx_b", "wy_b", "wz_b"]][0], s[["q_" + j for j in joint]][0], s[["dq_" + j for j in joint]][0]])
-        plan = [init_row[order(n)] for n in ["v_x", "v_y", "v_z", "v_wx", "v_wy", "v_wz"] + joint + ["v_" + j for j in joint]]
-        must(np.abs(first - plan).max() < 1e-6, "simulator did not start with the planned joints or velocities")
-        must((s["band"] == 0).all(), "band was on")
-        full = rl
-        track = rl & (b["t"] >= proto["rmse_from_s"])
-    else:
-        at = np.flatnonzero(planned)
-        must(len(at) and (np.diff(at) == 1).all(), "the full command was not held without interruption")
-        t0, t1 = c["tick"][at[0]] * DT, c["tick"][at[-1]] * DT
-        must(proto["drive_s"] - 0.2 <= t1 - t0 <= proto["drive_s"] + 0.5, f"drive took {t1 - t0:.2f} s")
-        full = (b["t"] >= t0) & (b["t"] <= t1)
-        track = full & (b["t"] >= t0 + proto["rmse_after_s"])
-        # the planned procedure, read from the logs
-        on = s["band"] > 0
-        off = np.flatnonzero(~on)
-        must(len(off) and on[:off[0]].all() and not on[off[0]:].any(), "band: not exactly one release")
-        release = tick[off[0]]
-        must(s["band_length"][0] == 0 and (np.diff(s["band_length"]) >= 0).all() and abs(s["band_length"][-1] - 0.1 * proto["lower_steps"]) < 1e-6, "band: not lowered as planned")
-        held = lambda a, z, seconds: (z - a) * DT >= seconds - 0.05
-        must(held(0, tick_of["IDLE -> Passive: armed"], proto["hang_s"] - 1), "hanging phase too short")  # the simulator starts earlier
-        must(held(tick_of["IDLE -> Passive: armed"], tick_of["Passive -> FixStand: user"], proto["passive_s"]), "Passive too short")
-        must(held(tick_of["Passive -> FixStand: user"], start, proto["fixstand_s"] + proto["contact_s"]), "FixStand too short")
-        must(held(start, release, proto["rl_on_band_s"]) and held(release, round(t0 / DT), proto["settle_s"]), "band released at the wrong time")
-        moved = tick[1:][np.diff(s["band_length"]) > 0]
-        must(held(tick_of["Passive -> FixStand: user"], moved[0], proto["fixstand_s"]) and held(moved[-1], start, proto["contact_s"]), "band lowered at the wrong time")
-        rest = c["tick"][at[-1] + 1:][(np.abs(steps[at[-1] + 1:]) < 1e-6).all(1)]
-        must(len(rest) and (np.abs(steps[c["tick"] >= rest[0]]) < 1e-6).all() and held(rest[0], stop, proto["settle_s"]), "no return to zero velocity before the stop")
-        must(held(stop, tick_of["exit requested: damping, then stop"], proto["passive_s"]), "Passive after the stop too short")
-        last = np.flatnonzero(tick < start)[-1]
-        feet = [s["f_left"][last], s["f_right"][last]]
-        must(min(feet) > 1, "a foot was not on the floor before RL")
-        q0 = np.array([Q0[n[2:]] for n in s.names if n.startswith("q_")])
-        r.update(fixstand_end_max_joint_error_rad=np.abs(s[[n for n in s.names if n.startswith("q_")]][last] - q0).max(),
-                 foot_forces_before_rl_n=feet, tilt_before_rl_deg=b["tilt"][last], band_released_s_after_rl=(release - start) * DT)
+    at = np.flatnonzero(planned)
+    must(len(at) and (np.diff(at) == 1).all(), "the full command was not held without interruption")
+    t0, t1 = c["tick"][at[0]] * DT, c["tick"][at[-1]] * DT
+    must(proto["drive_s"] - 0.2 <= t1 - t0 <= proto["drive_s"] + 0.5, f"drive took {t1 - t0:.2f} s")
+    full = (b["t"] >= t0) & (b["t"] <= t1)
+    track = full & (b["t"] >= t0 + proto["rmse_after_s"])
+    # the planned procedure, read from the logs
+    on = s["band"] > 0
+    off = np.flatnonzero(~on)
+    must(len(off) and on[:off[0]].all() and not on[off[0]:].any(), "band: not exactly one release")
+    release = tick[off[0]]
+    must(s["band_length"][0] == 0 and (np.diff(s["band_length"]) >= 0).all() and abs(s["band_length"][-1] - 0.1 * proto["lower_steps"]) < 1e-6, "band: not lowered as planned")
+    held = lambda a, z, seconds: (z - a) * DT >= seconds - 0.05
+    must(held(tick_of[STARTED], start, proto["fixstand_s"] + proto["contact_s"]), "FixStand too short")
+    complete = tick_of["exit sequence complete; publishing stopped"]
+    must(held(stop, complete, proto["passive_s"]), "exit damping too short")
+    must(tick[-1] >= complete, "simulator log ends before the exit was complete")
+    must(held(start, release, proto["rl_on_band_s"]) and held(release, round(t0 / DT), proto["settle_s"]), "band released at the wrong time")
+    moved = tick[1:][np.diff(s["band_length"]) > 0]
+    must(held(tick_of[STARTED], moved[0], proto["fixstand_s"]) and held(moved[-1], start, proto["contact_s"]), "band lowered at the wrong time")
+    rest = c["tick"][at[-1] + 1:][(np.abs(steps[at[-1] + 1:]) < 1e-6).all(1)]
+    must(len(rest) and (np.abs(steps[c["tick"] >= rest[0]]) < 1e-6).all() and held(rest[0], stop, proto["settle_s"]), "no return to zero velocity before the stop")
+    last = np.flatnonzero(tick < start)[-1]
+    feet = [s["f_left"][last], s["f_right"][last]]
+    must(min(feet) > 1, "a foot was not on the floor before RL")
+    q0 = np.array([Q0[n[2:]] for n in s.names if n.startswith("q_")])
+    r.update(fixstand_end_max_joint_error_rad=np.abs(s[[n for n in s.names if n.startswith("q_")]][last] - q0).max(),
+             foot_forces_before_rl_n=feet, tilt_before_rl_deg=b["tilt"][last], band_released_s_after_rl=(release - start) * DT)
 
     cmd = command_at(c, tick)
     err = np.column_stack([b["v"][:, 0] - cmd[:, 0], b["v"][:, 1] - cmd[:, 1], b["wz"] - cmd[:, 2]])
     rms = lambda m: np.sqrt((err[m] ** 2).mean(0))
-    must(track.sum() >= 100 * ((proto["duration_s"] - proto["rmse_from_s"]) if phase == "A" else (proto["drive_s"] - proto["rmse_after_s"] - 0.3)), "tracking window too short")
+    must(track.sum() >= 100 * (proto["drive_s"] - proto["rmse_after_s"] - 0.3), "tracking window too short")
     p = PROTO["p01_termination"]
     fallen = judged & (s["z"] <= p["base_height_m"]) & (s["f_other"] > p["non_ankle_contact_n"])
-    fault = [n for n in names if n not in want]  # refusals, policy errors, every transition with another reason
+    fault = [n for n in names if n not in EVENTS]  # refusals, policy errors, every transition with another reason
     joints = [n[2:] for n in s.names if n.startswith("q_")]
     unmatched, delay = applied_delay(s, c, rl & (tick > c["tick"][0] + 10), joints)
     must(unmatched == 0, f"{unmatched} applied commands match no logged policy target")
@@ -198,7 +182,7 @@ def measure(d, phase, proto, r, init_row):
         "max_tilt_deg": b["tilt"][judged].max(), "min_height_m": s["z"][rl].min(), "max_non_ankle_contact_n": s["f_other"][rl].max(),
         "non_finite": int((~np.isfinite(s.a)).sum() + (~np.isfinite(c.a)).sum()),
         "controller_faults": len(fault) + (ep.get("ctrl_exit") != 0) + (ep.get("sim_exit") != 0) + io_errors, "fault_events": "; ".join(fault),
-        "unexpected_transitions": int(names != want),
+        "unexpected_transitions": int(names != EVENTS),
         "saturated": {j: float(x) for j in joints if (x := (np.abs(s["tau_" + j][rl]) >= 0.999 * EFFORT[j]).mean()) > 0},
         "target_delay_p50_ms": float(np.median(delay)), "target_delay_max_ms": float(delay.max()),
         "inference_max_ms": c["step_ms"][in_rl].max(), "state_age_max_ms": c["state_age_ms"][in_rl].max(),
@@ -218,71 +202,6 @@ def label(c):
 def save(fig, out, name):
     fig.savefig(f"{out}/{name}.png", dpi=130, bbox_inches="tight")
     plt.close(fig)
-
-
-def plots_a(data, commands, out, crit, duration):
-    def grid(title, ylabel, draw, limit=None):
-        fig, ax = plt.subplots(5, 2, figsize=(10, 11), sharex=True)
-        for k, a in enumerate(ax.T.flat):  # one panel per command
-            if k >= len(commands):
-                a.set_visible(False)
-                continue
-            for n, e in enumerate([e for e in data if e["r"]["command"] == commands[k]]):
-                draw(a, e, n == 0)
-            a.set_title(label(commands[k]), loc="left", color=INK)
-            a.set_xlim(0, duration)
-            if limit:
-                a.axhline(limit, color=MUTED, lw=1, ls=":")
-        next((a for a in ax.T.flat if a.lines), ax[0, 0]).legend(loc="upper right", ncol=3)
-        for a in ax[:, 0]:
-            a.set_ylabel(ylabel)
-        for a in ax[-1]:
-            a.set_xlabel("simulation time [s]")
-        fig.suptitle(title, x=0.01, ha="left", color=INK)
-        fig.tight_layout()
-        return fig
-
-    def lin(a, e, first):
-        m, t = e["rl"], e["b"]["t"]
-        a.plot(t[m], e["b"]["v"][m, 0], color=BLUE, lw=0.5, alpha=0.6, label="vx measured" if first else None)
-        a.plot(t[m], e["b"]["v"][m, 1], color=ORANGE, lw=0.5, alpha=0.6, label="vy measured" if first else None)
-        if first:
-            a.plot(t[m], e["cmd"][m, 0], color=INK, lw=1.2, ls="--", label="vx command", zorder=5)
-
-    def ang(a, e, first):
-        m, t = e["rl"], e["b"]["t"]
-        a.plot(t[m], e["b"]["wz"][m], color=BLUE, lw=0.5, alpha=0.6, label="wz measured" if first else None)
-        if first:
-            a.plot(t[m], e["cmd"][m, 2], color=INK, lw=1.2, ls="--", label="wz command", zorder=5)
-
-    def tilt(a, e, first):
-        m, t = e["rl"], e["b"]["t"]
-        for q, col in (("roll", BLUE), ("pitch", ORANGE)):
-            a.plot(t[m], e["b"][q][m], color=col, lw=0.5, alpha=0.6, label=q if first else None)
-
-    save(grid("Linear velocity of the pelvis COM, pelvis frame, unfiltered (all episodes)", "m/s", lin), out, "linear_velocity")
-    save(grid("Yaw rate, pelvis frame, unfiltered (all episodes)", "rad/s", ang), out, "angular_velocity")
-    save(grid("Base roll and pitch from projected gravity (all episodes)", "deg", tilt), out, "base_tilt")
-
-    fig, ax = plt.subplots(1, 4, figsize=(13, 4), sharey=True)
-    y = np.arange(len(commands))[::-1]
-    for a, (key, lim, title) in zip(ax, (("rmse_vx", crit["rmse_vx"], "vx RMSE [m/s]"), ("rmse_vy", crit["rmse_vy"], "vy RMSE [m/s]"),
-                                        ("rmse_wz", crit["rmse_wz"], "wz RMSE [rad/s]"), ("max_tilt_deg", crit["max_tilt_deg"], "max tilt [deg]"))):
-        for k, c in enumerate(commands):
-            v = np.array([e["r"][key] for e in data if e["r"]["command"] == c])
-            if not len(v):
-                continue
-            a.barh(y[k], v.mean(), height=0.55, color=BLUE, alpha=0.35)
-            a.plot(v, np.full(len(v), y[k]), "o", ms=3, color=BLUE)
-        a.axvline(lim, color=INK, lw=1.2, ls="--")
-        a.text(lim, len(y) - 0.4, "limit ", ha="right", color=INK)
-        a.set_title(title, loc="left", color=INK)
-        a.grid(axis="y", visible=False)
-    n = [sum(e["r"]["success"] for e in data if e["r"]["command"] == c) for c in commands]
-    ax[0].set_yticks(y, [f"{label(c)}   {k}/{sum(e['r']['command'] == c for e in data)} ok" for c, k in zip(commands, n)], color=INK)
-    fig.suptitle("Per command: mean (bar) and every episode (dots); t >= 3 s for RMSE, whole episode for tilt", x=0.01, ha="left", color=INK)
-    fig.tight_layout()
-    save(fig, out, "rmse_by_command")
 
 
 def plot_joints(e, out, name, t0):
@@ -330,12 +249,13 @@ def plot_procedure(e, out):
     s, b, c, r = e["s"], e["b"], e["c"], e["r"]
     t = b["t"]
     fig, ax = plt.subplots(5, 1, figsize=(11, 10), sharex=True, gridspec_kw={"height_ratios": [1, 1, 1, 1, 1]})
-    spans, state, begin = [], "IDLE", 0.0
+    spans, state, begin = [], "start checks", 0.0
     for name, k in e["ev"]:
         m = re.match(r"(\w+) -> (\w+):", name)
-        if m:
+        new = m[2] if m else "FixStand" if name == STARTED else None
+        if new:
             spans.append((state, begin, k * DT))
-            state, begin = m[2], k * DT
+            state, begin = new, k * DT
     spans.append((state, begin, e["ev"][-1][1] * DT))
     for i, (st, a0, a1) in enumerate(spans):
         for a in ax:
@@ -362,7 +282,7 @@ def plot_procedure(e, out):
     for a in ax:
         a.legend(loc="upper left", ncol=2)
     ax[-1].set_xlabel("simulation time [s]")
-    fig.suptitle(f"Deployment procedure, {label(r['command'])} (the robot sinks to the floor after the user stop: damping does not hold it up)", x=0.01, ha="left", color=INK)
+    fig.suptitle(f"Deployment procedure, {label(r['command'])} (the robot sinks to the floor after the exit: damping does not hold it up)", x=0.01, ha="left", color=INK)
     fig.tight_layout()
     save(fig, out, "procedure_" + r["episode"])
 
@@ -391,29 +311,29 @@ def verdict(rows, crit, expected):
 
 
 def main():
-    global PROTO, EFFORT, Q0, INIT_NAMES
+    global PROTO, EFFORT, Q0
     run, out = sys.argv[1], sys.argv[2]
     meta = json.load(open(run + "/run.json"))
-    PROTO, phase = meta["protocol"], meta["phase"]
+    PROTO = meta["protocol"]
+    if meta["phase"] != "B":
+        sys.exit("only phase B runs are evaluated")
     # the run must have used the same protocol, model and configuration files that this evaluation reads
     protocol = sys.argv[3] if len(sys.argv) > 3 else "config/validation/dep009_protocol.json"
     if PROTO != json.load(open(os.path.join(ROOT, protocol))):
         sys.exit("the run used another protocol")
-    for f in ("config/g1_23dof_p01.yaml", "config/validation/dep009_init.csv", "sim/model/g1_23dof.xml", "sim/model/scene.xml"):
+    for f in ("config/g1_23dof_p01.yaml", "sim/model/g1_23dof.xml", "sim/model/scene.xml"):
         if hashlib.sha256(open(f"{ROOT}/{f}", "rb").read()).hexdigest() != meta["sha256"][f]:
             sys.exit(f"{f} differs from the run")
     os.makedirs(out)  # must not exist: reports are never overwritten
-    proto, crit = PROTO["phase_" + phase.lower()], PROTO["criteria"]
+    proto, crit = PROTO["phase_b"], PROTO["criteria"]
     cfg = open(ROOT + "/config/g1_23dof_p01.yaml").read()
     found = re.findall(r"- \{name: (\w+), slot: \d+, q_default: ([-\d.e]+), .*?effort: ([\d.]+)", cfg)
     assert len(found) == 23
     Q0, EFFORT = {n: float(q) for n, q, _ in found}, {n: float(x) for n, _, x in found}
     rows, data = [], []
-    table = list(csv.reader(open(ROOT + "/config/validation/dep009_init.csv")))
-    INIT_NAMES, table = table[0][1:], [[float(x) for x in r[1:]] for r in table[1:]]
     for k, command in enumerate(proto["commands"]):  # the plan decides which episodes exist, not the directory
         for seed in range(proto["repeats"]):
-            r, e = evaluate(f"{run}/c{k:02d}_s{seed:02d}", phase, proto, command, seed, table[seed])
+            r, e = evaluate(f"{run}/c{k:02d}_s{seed:02d}", proto, command, seed)
             rows.append(r)
             if e:
                 data.append(e)
@@ -429,12 +349,12 @@ def main():
         w.writerows({k: fmt(v) for k, v in r.items()} for r in rows)
     v = verdict(rows, crit, expected)
     ok = all(x[3] for x in v) and not meta["dirty"]
-    L = [f"# DEP-009 phase {phase}: {'PASS' if ok else 'EXPLORATION, NOT A RESULT' if meta['dirty'] else 'FAIL'}", "",
+    L = [f"# DEP-009 phase B: {'PASS' if ok else 'EXPLORATION, NOT A RESULT' if meta['dirty'] else 'FAIL'}", "",
          f"Run `{os.path.basename(os.path.abspath(run))}`, commit `{meta['commit'][:12]}`{' + UNCOMMITTED CHANGES (exploration, not a result)' if meta['dirty'] else ''}, started {meta['started']}, "
          f"protocol `{protocol}`, generated by `tools/validation/analyze_sim2sim.py`.", "",
          "| Criterion | Result | Limit | |", "|---|---|---|---|"] + [f"| {a} | {b} | {c} | {'PASS' if k else 'FAIL'} |" for a, b, c, k in v] + [""]
     L += ["Mean ± standard deviation (worst) over the episodes of each command. RMSE is of raw 100 Hz samples against the command"
-          + (" for 3 s <= t <= 20 s; full = 0-20 s." if phase == "A" else ", from 3 s after the first to the last policy step that used the complete command; full = without the 3 s."), "",
+          + ", from 3 s after the first to the last policy step that used the complete command; full = without the 3 s.", "",
           "| Command | Success | vx RMSE | vy RMSE | wz RMSE | vx RMSE full | vy RMSE full | wz RMSE full | Max tilt [deg] | Mean vx | Mean vy | Mean wz |", "|" + "---|" * 12]
     for c in proto["commands"]:
         g = [r for r in rows if r["command"] == c]
@@ -451,23 +371,17 @@ def main():
               f"- Control period: largest p99.9 {w('control_period_p999_ms'):.2f} ms, max {w('control_period_max_ms'):.2f} ms. Policy step (observation + ONNX) max {w('inference_max_ms'):.2f} ms. LowState age at the policy step max {w('state_age_max_ms'):.2f} ms.",
               f"- Delay from the state a target was computed from to the state it was applied to: median {np.median([r['target_delay_p50_ms'] for r in have]):.0f} ms, max {w('target_delay_max_ms'):.0f} ms.",
               f"- Simulator: rate {min(r['sim_hz'] for r in have):.1f}-{w('sim_hz'):.1f} Hz, late cycles {sum(r['sim_late'] for r in have)}, re-synchronisations {sum(r['sim_resync'] for r in have)}. Rejected messages: LowCmd {sum(r['lowcmd_rejected'] for r in have)}, LowState {sum(r['lowstate_rejected'] for r in have)}; write errors {sum(r['write_errors'] for r in have)}."]
-    if phase == "B":
-        L += ["", "| Episode | Command | FixStand end: max joint error [rad] | Foot forces before RL [N] | Tilt before RL [deg] | Band released after RL entry [s] |", "|---|---|---|---|---|---|"]
-        L += [f"| {r['episode']} | {label(r['command'])} | {r['fixstand_end_max_joint_error_rad']:.3f} | {r['foot_forces_before_rl_n'][0]:.0f} / {r['foot_forces_before_rl_n'][1]:.0f} | {r['tilt_before_rl_deg']:.1f} | {r['band_released_s_after_rl']:.2f} |" for r in have if r["band_released_s_after_rl"] is not None]
+    L += ["", "| Episode | Command | FixStand end: max joint error [rad] | Foot forces before RL [N] | Tilt before RL [deg] | Band released after RL entry [s] |", "|---|---|---|---|---|---|"]
+    L += [f"| {r['episode']} | {label(r['command'])} | {r['fixstand_end_max_joint_error_rad']:.3f} | {r['foot_forces_before_rl_n'][0]:.0f} / {r['foot_forces_before_rl_n'][1]:.0f} | {r['tilt_before_rl_deg']:.1f} | {r['band_released_s_after_rl']:.2f} |" for r in have if r["band_released_s_after_rl"] is not None]
     bad = [r for r in rows if not r["success"]]
     if bad:
         L += ["", "Failed episodes:"] + [f"- {r['episode']} ({label(r['command'])}): fall {r.get('fall')} at {r.get('fall_time_s')} s; faults: {r.get('fault_events')}; evidence: {r['evidence'] or 'complete'}" for r in bad]
     open(out + "/REPORT.md", "w").write("\n".join(L) + "\n")
     if data:
         plot_timing(data, out)
-        if phase == "A":
-            plots_a(data, proto["commands"], out, crit, proto["duration_s"])
-            worst = max((e for e in data if e["r"]["command"][0] >= 1.5), key=lambda e: e["r"]["rmse_vx"], default=data[0])
-            plot_joints(worst, out, "joint_tracking", 10.0)
-        else:
-            for e in data:
-                plot_procedure(e, out)
-            plot_joints(data[0], out, "joint_tracking", data[0]["b"]["t"][data[0]["track"]][0])
+        for e in data:
+            plot_procedure(e, out)
+        plot_joints(data[0], out, "joint_tracking", data[0]["b"]["t"][data[0]["track"]][0])
     print("\n".join(L[:15]))
     sys.exit(0 if ok else 1)
 

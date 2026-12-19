@@ -93,7 +93,7 @@ Config Config::parse(const std::string& yaml_text) {
   YAML::Node wrap;
   wrap["config"] = raw;
   const YAML::Node root =
-      section(wrap, "config", {"robot", "timing", "hw", "joints", "unused_slots", "policy", "fsm"});
+      section(wrap, "config", {"robot", "timing", "joints", "unused_slots", "policy", "fsm"});
   Config c;
 
   const auto robot = section(root, "robot", {"name", "mode_machine", "mode_pr"});
@@ -101,19 +101,14 @@ Config Config::parse(const std::string& yaml_text) {
   c.mode_pr = integer(robot["mode_pr"], "robot.mode_pr");
   expect(c.mode_machine == 10, "robot.mode_machine must be 10 (G1 23-DoF, g1_23dof_mode_10)");
   expect(c.mode_pr == 0, "robot.mode_pr must be 0 (PR ankles)");
-  c.hw_domain = integer(section(root, "hw", {"domain"})["domain"], "hw.domain");
-  expect(c.hw_domain == 0, "hw.domain must be 0");
 
   const auto t = section(root, "timing",
-                         {"physics_dt", "ctrl_dt", "decimation", "policy_dt", "state_timeout", "target_timeout",
-                          "first_target_timeout"});
+                         {"physics_dt", "ctrl_dt", "decimation", "policy_dt", "state_timeout"});
   c.timing.physics_dt = positive(t["physics_dt"], "timing.physics_dt");
   c.timing.ctrl_dt = positive(t["ctrl_dt"], "timing.ctrl_dt");
   c.timing.policy_dt = positive(t["policy_dt"], "timing.policy_dt");
   c.timing.decimation = integer(t["decimation"], "timing.decimation");
   c.timing.state_timeout = positive(t["state_timeout"], "timing.state_timeout");
-  c.timing.target_timeout = positive(t["target_timeout"], "timing.target_timeout");
-  c.timing.first_target_timeout = positive(t["first_target_timeout"], "timing.first_target_timeout");
   // fixed by the training environment and the human's decision (IMPL.md §4.4)
   expect(c.timing.physics_dt == 0.002, "timing.physics_dt must be 0.002");
   expect(c.timing.ctrl_dt == 0.002, "timing.ctrl_dt must be 0.002");
@@ -158,14 +153,11 @@ Config Config::parse(const std::string& yaml_text) {
   }
   expect(std::equal(kUnusedSlots.begin(), kUnusedSlots.end(), c.unused_slots.begin()), "unused slot list differs from D3");
 
-  const auto p = section(root, "policy", {"onnx", "sha256", "checkpoint_sha256", "input", "output", "obs", "act",
+  const auto p = section(root, "policy", {"onnx", "input", "output", "obs", "act",
                                           "order", "history", "history_init", "action_scale", "phase_period_s",
                                           "command"});
   PolicySpec& ps = c.policy;
   ps.onnx = text(p["onnx"], "policy.onnx");
-  ps.sha256 = text(p["sha256"], "policy.sha256");
-  expect(ps.sha256.size() == 64 && ps.sha256.find_first_not_of("0123456789abcdef") == std::string::npos,
-         "policy.sha256 is not a lowercase sha256");
   ps.input = text(p["input"], "policy.input");
   ps.output = text(p["output"], "policy.output");
   const auto obs = section(p, "obs", {"arm", "leg"}), act = section(p, "act", {"arm", "leg"}),
@@ -207,12 +199,11 @@ Config Config::parse(const std::string& yaml_text) {
   ps.vy = range(cmd["vy"], "policy.command.vy");
   ps.wz = range(cmd["wz"], "policy.command.wz");
 
-  const auto f = section(root, "fsm", {"passive", "fixstand", "bad_orientation_rad", "exit_damping_s"});
+  const auto f = section(root, "fsm", {"passive", "fixstand", "exit_damping_s"});
   c.fsm.passive_kd = positive(section(f, "passive", {"kd"})["kd"], "fsm.passive.kd");
   const auto fx = section(f, "fixstand", {"duration_s", "gains"});
   c.fsm.fixstand_duration_s = positive(fx["duration_s"], "fsm.fixstand.duration_s");
   expect(text(fx["gains"], "fsm.fixstand.gains") == "training", "fsm.fixstand.gains must be training (D2)");
-  c.fsm.bad_orientation_rad = positive(f["bad_orientation_rad"], "fsm.bad_orientation_rad");
   c.fsm.exit_damping_s = positive(f["exit_damping_s"], "fsm.exit_damping_s");
   return c;
 }
