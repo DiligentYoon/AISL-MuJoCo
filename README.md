@@ -65,10 +65,10 @@ python3 -m venv ~/.local/g1-deps/venv
 
 ### 2. Add a policy
 
-Trained policies are not part of this repository. Put the policy at `policies/agent_92000.onnx`, or [use your own](docs/configuration.md#5-use-another-policy).
+Trained policies are not part of this repository. Put the policy at `policies/walk_policy.onnx`, or [use your own](docs/configuration.md#5-use-another-policy).
 
 ```bash
-mkdir -p policies && cp /path/to/agent_92000.onnx policies/
+mkdir -p policies && cp /path/to/walk_policy.onnx policies/
 ```
 
 ### 3. Build
@@ -104,7 +104,7 @@ The full procedure, with the robot hanging on the band, standing up, walking and
 | Controller (`g1_ctrl`) | | Simulator (`g1_sim --band on`) | |
 |---|---|---|---|
 | `r` | RL, from FixStand | `7` | lift the robot (shorten the band) |
-| `f` | FixStand, from Passive | `8` | lower the robot (lengthen the band) |
+| `f` | FixStand, from Passive or RL | `8` | lower the robot (lengthen the band) |
 | `w` / `s` | forward speed ± 0.1 m/s | `9` | release or attach the band |
 | `j` / `l` | turn left / right ± 0.1 rad/s | `Ctrl-C` | end the simulator |
 | `q` or `Ctrl-C` | exit: 2 s damping, then end | | |

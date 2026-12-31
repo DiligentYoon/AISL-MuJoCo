@@ -422,7 +422,7 @@ class TestDEP002(unittest.TestCase):
             for k in ("stiffness", "damping", "armature", "effort_limit", "velocity_limit"):
                 self.assertNotEqual(new["actuator"][k][i], old["actuator"][k][i], (n, k))
                 new["actuator"][k][i] = old["actuator"][k][i]
-        for k in ("sha256", "checkpoint_sha256"):  # another policy with the same interface
+        for k in ("path", "sha256", "checkpoint_sha256"):  # another policy with the same interface
             self.assertNotEqual(new["onnx"][k], old["onnx"][k], k)
             new["onnx"][k] = old["onnx"][k]
         self.assertEqual(new, old)

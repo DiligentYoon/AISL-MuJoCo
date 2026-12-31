@@ -123,7 +123,12 @@ void Fsm::user_requests(const FsmInput& in) {
         go(Mode::RL, "user");
       }
       break;
-    case Mode::RL:
+    case Mode::RL:  // back to the default pose; the policy episode ends (rl_epoch() 0)
+      if (r.fixstand) {
+        begin_fixstand(in);
+        go(Mode::FixStand, "user");
+      }
+      break;
     case Mode::Terminated:
       break;
   }

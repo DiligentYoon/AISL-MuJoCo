@@ -132,7 +132,7 @@ int main() {
     Rig r;
     r.to_rl();
     CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 1 && r.logged("FixStand -> RL: user"));
-    r.tick({.fixstand = true, .rl = true});  // nothing to do in RL
+    r.tick({.rl = true});  // nothing to do in RL
     CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 1);
     r.fsm.check_policy_fault("bad");
     r.collect();
@@ -149,6 +149,32 @@ int main() {
     a.to_passive();
     a.tick({.fixstand = true, .rl = true});  // both in one cycle: FixStand only
     CHECK(a.is(Mode::FixStand));
+  }
+  {  // RL -> FixStand with f: the policy episode ends; the ramp starts from the pose of that cycle, not the first entry's
+    Rig r;
+    r.to_rl();
+    r.run(2000);  // 4 s in RL: the first FixStand ramp is long over
+    r.robot.q.fill(-0.3f);
+    r.tick({.fixstand = true, .rl = true});  // both: FixStand
+    CHECK(r.is(Mode::FixStand) && r.fsm.rl_epoch() == 0 && r.logged("RL -> FixStand: user"));
+    const JointTarget entry = r.fsm.fixstand_target(r.now), half = r.fsm.fixstand_target(r.now + 1500 * kMs);
+    const JointTarget end = r.fsm.fixstand_target(r.now + 3000 * kMs);
+    for (int i = 0; i < kJoints; ++i) {
+      CHECK(entry[i] == -0.3f);
+      CHECK_NEAR(half[i], (-0.3 + cfg.joints[i].q_default) / 2, 1e-6);
+      CHECK_NEAR(end[i], cfg.joints[i].q_default, 1e-6);
+    }
+    r.robot.q.fill(0.5f);
+    r.tick({.fixstand = true});  // f again in FixStand: the ramp goes on
+    CHECK(r.fsm.fixstand_target(r.now - 2 * kMs)[0] != 0.5f);
+    r.tick({.rl = true});
+    CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 2 && r.logged("FixStand -> RL: user"));
+    Rig s;  // a stale state in the same cycle wins
+    s.to_rl();
+    s.next({.fixstand = true});
+    s.in.state = s.sample(s.now - 21 * kMs);
+    s.fsm.update(s.in), s.collect();
+    CHECK(s.is(Mode::Passive));
   }
   // stale LowState -> Passive, from FixStand and RL: too old now, or an interruption that is already over; no way back by
   // itself
@@ -268,6 +294,12 @@ int main() {
   for (int i = 0; i < 30; ++i) handle_key('l', q, c, msg);
   CHECK_NEAR(c.at(0).wz, -1.0, 1e-6);
   for (char k : {'\x1b', 'z', 'a', ' '}) CHECK(!handle_key(k, q, c, msg));  // no arm key, no stop key
+  FixedCommand stop(cfg.policy, "0,0,0");  // up and down again by keys: exactly zero, as a stop must reach the policy
+  for (char k : {'w', 'w', 'w', 'w', 'w', 'j', 'j', 'j', 's', 's', 's', 's', 's', 'l', 'l', 'l'}) handle_key(k, q, stop, msg);
+  CHECK(stop.at(0).vx == 0 && stop.at(0).wz == 0);
+  for (int i = 0; i < 7; ++i) handle_key('w', q, stop, msg), handle_key('j', q, stop, msg);
+  CHECK_NEAR(stop.at(0).vx, 0.7, 1e-6);
+  CHECK_NEAR(stop.at(0).wz, 0.7, 1e-6);
   d = q.drain();
   CHECK(!d.fixstand && !d.rl && !d.exit);
   handle_key('f', q, c, msg), handle_key('r', q, c, msg), handle_key('q', q, c, msg);

@@ -37,9 +37,9 @@ Trained policies are not published; ask the maintainers for one.
 
 | File | Put it at | sha256 |
 |---|---|---|
-| trained policy | `policies/agent_92000.onnx` | `753b334b4b7640c3f8900e15a70d65bd9e369bbdddbccec369fd7b128e910067` |
+| trained policy | `policies/walk_policy.onnx` | `208d2c8cfb953cf4cafa6f8f73ac6305aef86714b7fcddeebbac5da0841b01d3` |
 
-Two policies share this file name; the sha256 tells which one fits the current [robot values](configuration.md#6-robot-version-and-policy). `g1_ctrl` does not start without a policy file. The folder `policies/` is ignored by git.
+The sha256 tells which policy fits the current [robot values](configuration.md#6-robot-version-and-policy). `g1_ctrl` does not start without a policy file. The folder `policies/` is ignored by git.
 
 ## 3. Build and Test
 
@@ -135,7 +135,7 @@ With a band longer than about 1.2 m the unsupported FixStand pose can lean forwa
 | Key | Action |
 |---|---|
 | `r` | RL, from FixStand (also during its 3 s interpolation) |
-| `f` | FixStand, from Passive |
+| `f` | FixStand, from Passive or RL (from the current pose; FixStand does not balance) |
 | `w` / `s` | vx ± 0.1 m/s |
 | `j` / `l` | wz ± 0.1 rad/s (left / right) |
 | `q` or `Ctrl-C` | exit: 2 s of damping, then end |

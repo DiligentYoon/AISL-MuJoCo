@@ -47,9 +47,9 @@ int main() {
   CHECK(c.timing.decimation == 5 && c.timing.policy_dt == 0.01);
 
   // policy path: relative to the configuration file, not to the working directory; an absolute path is kept
-  const std::string abs = std::string(G1_SOURCE_DIR) + "/config/../policies/agent_92000.onnx", tmp = "test_config_abs.yaml";
+  const std::string abs = std::string(G1_SOURCE_DIR) + "/config/../policies/walk_policy.onnx", tmp = "test_config_abs.yaml";
   CHECK(g1::Config::load(G1_SOURCE_DIR "/config/g1_23dof_p01.yaml").policy.onnx == abs);
-  std::ofstream(tmp) << replaced(y, "onnx: ../policies/agent_92000.onnx", "onnx: /elsewhere/p.onnx");
+  std::ofstream(tmp) << replaced(y, "onnx: ../policies/walk_policy.onnx", "onnx: /elsewhere/p.onnx");
   CHECK(g1::Config::load(tmp).policy.onnx == "/elsewhere/p.onnx");
   std::remove(tmp.c_str());
 

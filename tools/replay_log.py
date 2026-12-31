@@ -45,9 +45,10 @@ def main():
             epoch, n, prev = r["epoch"], 0, np.zeros(23, np.float32)
             hist = [np.zeros((depth, 44), np.float32), np.zeros((depth, 47), np.float32)]
         ang = 2 * np.pi * (n % period) / period
+        moving = 0.0 if not np.any(cmd[k]) else 1.0  # a stop command (vx = vy = wz = 0) masks sin and cos to 0
         obs = []
         for i, (ids, part) in enumerate(((arm, prev[:11]), (leg, prev[11:]))):
-            f = np.concatenate([gyro[k], grav[k], cmd[k], [np.sin(ang), np.cos(ang)], q[k, ids] - q0[ids], dq[k, ids], part]).astype(np.float32)
+            f = np.concatenate([gyro[k], grav[k], cmd[k], [moving * np.sin(ang), moving * np.cos(ang)], q[k, ids] - q0[ids], dq[k, ids], part]).astype(np.float32)
             obs += [f, hist[i].ravel()]
             hist[i] = np.vstack([hist[i][1:], f])
         a = net.run(None, {pol["input"]: np.concatenate(obs)[None]})[0][0]

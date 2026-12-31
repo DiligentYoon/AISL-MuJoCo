@@ -170,6 +170,22 @@ int main(int, char** argv) {
   usleep(200'000);
   CHECK(c.mode() == Mode::RL && policy->resets == 2);
 
+  // f in RL: FixStand with the training gains, the policy episode ends; r again starts a new one
+  c.requests().fixstand();
+  CHECK(saw(c, "RL -> FixStand: user"));
+  usleep(50'000);
+  const int calls_in_fixstand = policy->calls;
+  const uint32_t sent_in_fixstand = commands;
+  usleep(200'000);
+  CHECK(c.mode() == Mode::FixStand && policy->calls == calls_in_fixstand);
+  CHECK_NEAR(commands - sent_in_fixstand, 100, 10);  // still 500 Hz on the wire
+  CHECK(wire.latest()->value.kp[3] == static_cast<float>(cfg.joints[3].kp) &&
+        wire.latest()->value.kd[0] == static_cast<float>(cfg.joints[0].kd));
+  c.requests().rl();
+  CHECK(saw(c, "FixStand -> RL: user"));
+  usleep(200'000);
+  CHECK(c.mode() == Mode::RL && policy->resets == 3);
+
   // LowState loss: the simulator is stopped while in RL
   CHECK(sim.stop() == 0);
   CHECK(saw(c, "RL -> Passive: LowState: no valid message for 20 ms"));
@@ -234,7 +250,7 @@ int main(int, char** argv) {
   policy->reset_us = 5000;  // keeps whatever the old inference left visible for at least two control cycles
   policy->release = true;
   usleep(300'000);
-  CHECK(c2.mode() == Mode::RL && max_elbow < 2.f && policy->resets == 4);
+  CHECK(c2.mode() == Mode::RL && max_elbow < 2.f && policy->resets == 5);
   policy->reset_us = 0;
   // The same with an inference of the old episode that fails late: its fault belongs to that episode and is ignored.
   policy->release = false;
@@ -254,9 +270,9 @@ int main(int, char** argv) {
   policy->release = true;
   usleep(300'000);
   collect(c2);
-  CHECK(c2.mode() == Mode::RL && events.find("policy fault") == std::string::npos && policy->resets == 5);
+  CHECK(c2.mode() == Mode::RL && events.find("policy fault") == std::string::npos && policy->resets == 6);
   std::printf("  late throws %d, resets before the late throw %d\n", policy->late_throws.load(), policy->resets_at_late_throw.load());
-  CHECK(policy->late_throws == 1 && policy->resets_at_late_throw == 4);  // it threw after the re-entry (release came later), in the old episode
+  CHECK(policy->late_throws == 1 && policy->resets_at_late_throw == 5);  // it threw after the re-entry (release came later), in the old episode
   policy->reset_us = 0;
   policy->release = false;
   policy->mode = 5;

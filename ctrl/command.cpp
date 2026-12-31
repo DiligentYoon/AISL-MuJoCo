@@ -46,8 +46,11 @@ VelocityCommand FixedCommand::at(double) {
 
 bool FixedCommand::nudge(double dvx, double dwz) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  vx_ = std::clamp(vx_ + dvx, vx_range_[0], vx_range_[1]);
-  wz_ = std::clamp(wz_ + dwz, wz_range_[0], wz_range_[1]);
+  // Steps of 0.1 do not add up exactly in binary: back at zero, the remainder (e.g. 2.8e-17) is dropped, so that a stop
+  // reaches the policy as exactly 0 (its gait phase is masked only then).
+  const auto exact_zero = [](double v) { return std::fabs(v) < 1e-9 ? 0.0 : v; };
+  vx_ = exact_zero(std::clamp(vx_ + dvx, vx_range_[0], vx_range_[1]));
+  wz_ = exact_zero(std::clamp(wz_ + dwz, wz_range_[0], wz_range_[1]));
   return true;
 }
 
