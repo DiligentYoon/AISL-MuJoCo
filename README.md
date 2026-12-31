@@ -65,10 +65,10 @@ python3 -m venv ~/.local/g1-deps/venv
 
 ### 2. Add a policy
 
-Trained policies are not part of this repository. Put the policy at `policies/agent_92000.onnx`, or [use your own](docs/configuration.md#5-use-another-policy).
+Trained policies are not part of this repository. Put the policy at `policies/walk_policy.onnx`, or [use your own](docs/configuration.md#5-use-another-policy).
 
 ```bash
-mkdir -p policies && cp /path/to/agent_92000.onnx policies/
+mkdir -p policies && cp /path/to/walk_policy.onnx policies/
 ```
 
 ### 3. Build

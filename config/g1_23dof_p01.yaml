@@ -29,7 +29,7 @@ joints:
   - {name: right_wrist_roll_joint, slot: 26, q_default: 0.0, kp: 14.250622749328613, kd: 0.9072228670120239, armature: 0.0036097250413149595, effort: 25.0, vel: 37.0, pos_lim: [-1.972221851348877, 1.972221851348877], soft_pos_lim: [-1.7749996185302734, 1.7749996185302734]}
 unused_slots: [13, 14, 20, 21, 27, 28]   # mode 0, all-zero command (D3)
 policy:
-  onnx: ../policies/agent_92000.onnx   # relative to this file; not in the repository
+  onnx: ../policies/walk_policy.onnx   # relative to this file; not in the repository
   input: observations
   output: actions
   obs: {arm: 264, leg: 282}

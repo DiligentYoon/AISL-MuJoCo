@@ -129,6 +129,6 @@ For B and C, also adapt the observation checks in `tests/cpp/test_policy.cpp` an
 
 ## 6. Robot Version and Policy
 
-The values are those of Unitree's model `g1_23dof_mode_10` (newer hip-pitch motors), and `g1_sim` reports `mode_machine` 10. The policy `agent_92000.onnx` with sha256 `753b334b…` belongs to them.
+The values are those of Unitree's model `g1_23dof_mode_10` (newer hip-pitch motors), and `g1_sim` reports `mode_machine` 10. The policy `walk_policy.onnx` with sha256 `208d2c8c…` (the one the onboard controller OKsusu1411/G1 deploys) belongs to them. It replaces `agent_92000.onnx` (sha256 `753b334b…`, same values), which was trained without the stop-command phase mask of the current controller and falls with it in the Sim2Sim validation.
 
 The tag `v0.1.0-sim2sim` holds the values of the previous hip-pitch motors (hip pitch Kp 40.18 instead of 99.10, torque limit 88 instead of 139 N·m) together with their own policy, which has the same file name (sha256 `bacdafe4…`). Use each policy only with its own version of the repository.
