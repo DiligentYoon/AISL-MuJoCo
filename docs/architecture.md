@@ -61,6 +61,7 @@
 
 ```text
 start checks (2 s) ──→ FixStand ──── r ───→ RL
+                          ↑ ↖──── f ──────── │
                           ↑                  │
                           f                  │ fault
                           │                  ↓
@@ -73,7 +74,7 @@ any mode ── foreign LowCmd ────────────────�
 | Mode | Sent to the joints | Leaves to |
 |---|---|---|
 | FixStand | 3 s interpolation from the measured to the default pose, then hold, training gains; no balance control | RL on `r`, also during the interpolation |
-| RL | `q_default + 0.5 · action`, training gains; the default pose until the first target of the episode arrives | Passive on a fault |
+| RL | `q_default + 0.5 · action`, training gains; the default pose until the first target of the episode arrives | FixStand on `f`, from the measured pose (the policy episode ends); Passive on a fault |
 | Passive | damping only (`kp 0`, `kd 3`); does not hold the robot up | FixStand on `f`, again from the measured pose |
 | Terminated | nothing; publishing has ended and the process exits | – |
 

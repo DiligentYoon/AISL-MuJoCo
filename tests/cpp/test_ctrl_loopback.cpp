@@ -175,9 +175,12 @@ int main(int, char** argv) {
   CHECK(saw(c, "RL -> FixStand: user"));
   usleep(50'000);
   const int calls_in_fixstand = policy->calls;
+  const uint32_t sent_in_fixstand = commands;
   usleep(200'000);
   CHECK(c.mode() == Mode::FixStand && policy->calls == calls_in_fixstand);
-  CHECK(wire.latest()->value.kp[3] == static_cast<float>(cfg.joints[3].kp) && wire.latest()->value.kd[0] != 3.f);
+  CHECK_NEAR(commands - sent_in_fixstand, 100, 10);  // still 500 Hz on the wire
+  CHECK(wire.latest()->value.kp[3] == static_cast<float>(cfg.joints[3].kp) &&
+        wire.latest()->value.kd[0] == static_cast<float>(cfg.joints[0].kd));
   c.requests().rl();
   CHECK(saw(c, "FixStand -> RL: user"));
   usleep(200'000);

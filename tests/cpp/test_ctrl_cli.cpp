@@ -101,12 +101,13 @@ int main(int, char** argv) {
 
   {  // DEP-008: the real policy over the real message path; the log is checked by an independent implementation.
      // Balance or tracking quality is not judged here (DEP-009).
-     // (ctest test_replay_log reads the log). The command changes during the run.
+     // (ctest test_replay_log reads the log). The command changes during the run, with stops (masked gait phase)
+    // at the start and in between.
     const std::string log = argv[3], schedule = log + ".schedule";
     CHECK(access(log.c_str(), F_OK) != 0);
     FILE* f = std::fopen(schedule.c_str(), "w");
     CHECK(f != nullptr);
-    std::fputs("0,0.2,0,0\n0.5,0.5,0,0.2\n1.2,0.8,0,-0.3\n", f);
+    std::fputs("0,0,0,0\n0.3,0.2,0,0\n0.5,0.5,0,0.2\n0.9,0,0,0\n1.1,0.8,0,-0.3\n", f);
     std::fclose(f);
     Process held(sim, {"--init", "training", "--hold-until-cmd"}, 30);
     CHECK(held.wait_for("held until", 5000));

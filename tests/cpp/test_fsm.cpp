@@ -294,6 +294,12 @@ int main() {
   for (int i = 0; i < 30; ++i) handle_key('l', q, c, msg);
   CHECK_NEAR(c.at(0).wz, -1.0, 1e-6);
   for (char k : {'\x1b', 'z', 'a', ' '}) CHECK(!handle_key(k, q, c, msg));  // no arm key, no stop key
+  FixedCommand stop(cfg.policy, "0,0,0");  // up and down again by keys: exactly zero, as a stop must reach the policy
+  for (char k : {'w', 'w', 'w', 'w', 'w', 'j', 'j', 'j', 's', 's', 's', 's', 's', 'l', 'l', 'l'}) handle_key(k, q, stop, msg);
+  CHECK(stop.at(0).vx == 0 && stop.at(0).wz == 0);
+  for (int i = 0; i < 7; ++i) handle_key('w', q, stop, msg), handle_key('j', q, stop, msg);
+  CHECK_NEAR(stop.at(0).vx, 0.7, 1e-6);
+  CHECK_NEAR(stop.at(0).wz, 0.7, 1e-6);
   d = q.drain();
   CHECK(!d.fixstand && !d.rl && !d.exit);
   handle_key('f', q, c, msg), handle_key('r', q, c, msg), handle_key('q', q, c, msg);
