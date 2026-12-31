@@ -12,7 +12,8 @@ namespace g1 {
 
 // Input = [arm | leg]; per agent the current frame, then the previous `history` frames, oldest first. Frame:
 // gyro 3, projected gravity 3, command 3, sin and cos of the phase, q - q_default, dq, previous raw action.
-// sin and cos are 0 with a stop command (vx = vy = wz = 0); the phase advances every step either way.
+// sin and cos are 0 with a stop command (vx = vy = wz = 0); the phase is held at 0 meanwhile, so the first step with a
+// command again is at phase 0.
 class ObsBuilder {
  public:
   explicit ObsBuilder(const Config& cfg);

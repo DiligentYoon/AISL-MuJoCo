@@ -95,7 +95,7 @@ int main() {
       }
   }
 
-  // 3b. a stop command (vx = vy = wz = 0) masks sin and cos of the phase to 0; the phase goes on counting meanwhile
+  // 3b. a stop command (vx = vy = wz = 0) masks sin and cos of the phase to 0 and holds the phase at 0
   {
     b.reset();
     const auto check_phase = [](const std::vector<float>& obs, int frame, int step, bool moving) {
@@ -110,19 +110,27 @@ int main() {
         }
       }
     };
-    int k = 0;
-    for (; k < 37; ++k) check_phase(b.step(state, {}), 0, k, false);  // stop
+    const VelocityCommand turn{0, 0, 0.3f};
+    for (int k = 0; k < 37; ++k) check_phase(b.step(state, {}), 0, 0, false);  // stop
+    int walked = 0;  // steps since the command came back
     for (const VelocityCommand c : {VelocityCommand{0.5f, 0, 0}, VelocityCommand{0, 0.1f, 0}, VelocityCommand{0, 0, -0.5f}}) {
-      const auto& obs = b.step(state, c);  // any one component moves; the phase is where it would be
-      check_phase(obs, 0, k, true);
-      check_phase(obs, 5, k - 1, k > 37);  // the newest history frame, as it was observed
-      check_phase(obs, 1, k - 5, false);   // an older one: still a stop step, masked
-      ++k;
+      const auto& obs = b.step(state, c);  // any one component moves; the first such step is at phase 0
+      check_phase(obs, 0, walked, true);
+      check_phase(obs, 5, walked - 1, walked > 0);  // the newest history frame, as it was observed
+      check_phase(obs, 1, 0, false);                // an older one: still a stop step, masked
+      ++walked;
     }
-    for (; k < 260; ++k) {  // over two periods, alternating every 7 steps
+    for (; walked < 120; ++walked) check_phase(b.step(state, turn), 0, walked, true);  // wraps after a period
+    // A stop of one step in the middle of a period: masked, then walking restarts at phase 0, not at 20 or 21.
+    check_phase(b.step(state, {}), 0, 0, false);
+    check_phase(b.step(state, turn), 0, 0, true);
+    check_phase(b.step(state, turn), 0, 1, true);
+    for (int k = 0; k < 7; ++k) check_phase(b.step(state, {}), 0, 0, false);
+    for (int k = 0; k < 140; ++k) {  // alternating every 7 steps: each walking run counts from phase 0 again
       const bool moving = (k / 7) % 2 == 0;
-      check_phase(b.step(state, moving ? VelocityCommand{0, 0, 0.3f} : VelocityCommand{}), 0, k, moving);
+      check_phase(b.step(state, moving ? turn : VelocityCommand{}), 0, k % 7, moving);
     }
+    for (int k = 0; k < 9; ++k) check_phase(b.step(state, turn), 0, k, true);
     b.reset();
     check_phase(b.step(state, command), 0, 0, true);
   }

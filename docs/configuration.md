@@ -80,7 +80,7 @@ The network contains two agents with one shared actor: *arm* (11 joints: waist y
 | leg | 12 | 47 | 6 | 282 |
 
 - The input of an agent is the current frame followed by the 5 previous frames, oldest first. The arm part comes before the leg part.
-- The phase φ has a period of 1 s and counts policy steps, also during a stop command.
+- The phase φ has a period of 1 s and counts policy steps. It is held at 0 during a stop command, so the first step with a command again is at φ = 0.
 - History, phase and previous action are zero at every entry to RL.
 - The output holds the 11 arm values, then the 12 leg values, in the joint order of `policy.order`.
 

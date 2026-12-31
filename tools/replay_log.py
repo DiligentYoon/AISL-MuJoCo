@@ -42,9 +42,9 @@ def main():
     epoch = None
     for k, r in enumerate(rows):
         if r["epoch"] != epoch:
-            epoch, n, prev = r["epoch"], 0, np.zeros(23, np.float32)
+            epoch, n, prev = r["epoch"], 0, np.zeros(23, np.float32)  # n: phase step
             hist = [np.zeros((depth, 44), np.float32), np.zeros((depth, 47), np.float32)]
-        ang = 2 * np.pi * (n % period) / period
+        ang = 2 * np.pi * n / period
         moving = 0.0 if not np.any(cmd[k]) else 1.0  # a stop command (vx = vy = wz = 0) masks sin and cos to 0
         obs = []
         for i, (ids, part) in enumerate(((arm, prev[:11]), (leg, prev[11:]))):
@@ -56,7 +56,7 @@ def main():
             sys.exit("non-finite action recomputed: FAIL")
         ea = max(ea, float(np.abs(a - action[k]).max()))
         et = max(et, float(np.abs(q0[arm + leg] + scale * action[k] - target[k, arm + leg]).max()))
-        prev, n = action[k], n + 1
+        prev, n = action[k], (n + 1) % period if moving else 0  # the phase is held at 0 during a stop
     ok = ea <= 1e-4 and et <= 1e-6
     print(f"{len(rows)} policy steps: max action error {ea:.2e} (limit 1e-4), max target error {et:.2e} rad (limit 1e-6): {'PASS' if ok else 'FAIL'}")
     sys.exit(0 if ok else 1)

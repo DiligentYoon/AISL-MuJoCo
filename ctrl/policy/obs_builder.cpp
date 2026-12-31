@@ -36,11 +36,13 @@ void ObsBuilder::reset() {
 
 const std::vector<float>& ObsBuilder::step(const RobotState& s, const VelocityCommand& c) {
   const auto g = projected_gravity(s.quat_wxyz);
+  // Stop command (every component exactly 0): sin and cos of the phase are 0.
+  const bool stopped = c.vx == 0 && c.vy == 0 && c.wz == 0;
+  const double stop_mask = stopped ? 0.0 : 1.0;
   // Training accumulates phase += 1/100 in float32 and resets it every 100 steps; the exact value differs by < 1e-6.
   const double angle = 2 * kPi * step_ / period_steps_;
-  step_ = (step_ + 1) % period_steps_;  // also during a stop command
-  // Stop command (every component exactly 0): sin and cos of the phase are 0.
-  const double stop_mask = c.vx == 0 && c.vy == 0 && c.wz == 0 ? 0.0 : 1.0;
+  // Held at 0 during a stop command, so the first step with a command again starts the gait at phase 0.
+  step_ = stopped ? 0 : (step_ + 1) % period_steps_;
 
   obs_.clear();
   for (auto& a : agents_) {
