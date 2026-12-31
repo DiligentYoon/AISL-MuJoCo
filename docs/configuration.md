@@ -69,7 +69,7 @@ The network contains two agents with one shared actor: *arm* (11 joints: waist y
 1. base angular velocity (3)
 2. projected gravity (3)
 3. velocity command vx, vy, wz (3)
-4. gait phase: sin 2πφ, cos 2πφ (2)
+4. gait phase: sin 2πφ, cos 2πφ (2); both 0 with a stop command (vx = vy = wz = 0)
 5. joint position offset `q − q_default`
 6. joint velocity
 7. previous raw action
@@ -80,7 +80,7 @@ The network contains two agents with one shared actor: *arm* (11 joints: waist y
 | leg | 12 | 47 | 6 | 282 |
 
 - The input of an agent is the current frame followed by the 5 previous frames, oldest first. The arm part comes before the leg part.
-- The phase φ has a period of 1 s and counts policy steps.
+- The phase φ has a period of 1 s and counts policy steps, also during a stop command.
 - History, phase and previous action are zero at every entry to RL.
 - The output holds the 11 arm values, then the 12 leg values, in the joint order of `policy.order`.
 

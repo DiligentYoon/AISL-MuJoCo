@@ -95,6 +95,38 @@ int main() {
       }
   }
 
+  // 3b. a stop command (vx = vy = wz = 0) masks sin and cos of the phase to 0; the phase goes on counting meanwhile
+  {
+    b.reset();
+    const auto check_phase = [](const std::vector<float>& obs, int frame, int step, bool moving) {
+      const double angle = 2 * 3.14159265358979323846 * (step % 100) / 100;
+      for (int agent = 0; agent < 2; ++agent) {
+        const size_t at = static_cast<size_t>((agent ? 264 : 0) + frame * (agent ? 47 : 44) + 9);
+        if (moving) {
+          CHECK_NEAR(obs[at], std::sin(angle), 1e-6);
+          CHECK_NEAR(obs[at + 1], std::cos(angle), 1e-6);
+        } else {
+          CHECK(obs[at] == 0 && obs[at + 1] == 0);
+        }
+      }
+    };
+    int k = 0;
+    for (; k < 37; ++k) check_phase(b.step(state, {}), 0, k, false);  // stop
+    for (const VelocityCommand c : {VelocityCommand{0.5f, 0, 0}, VelocityCommand{0, 0.1f, 0}, VelocityCommand{0, 0, -0.5f}}) {
+      const auto& obs = b.step(state, c);  // any one component moves; the phase is where it would be
+      check_phase(obs, 0, k, true);
+      check_phase(obs, 5, k - 1, k > 37);  // the newest history frame, as it was observed
+      check_phase(obs, 1, k - 5, false);   // an older one: still a stop step, masked
+      ++k;
+    }
+    for (; k < 260; ++k) {  // over two periods, alternating every 7 steps
+      const bool moving = (k / 7) % 2 == 0;
+      check_phase(b.step(state, moving ? VelocityCommand{0, 0, 0.3f} : VelocityCommand{}), 0, k, moving);
+    }
+    b.reset();
+    check_phase(b.step(state, command), 0, 0, true);
+  }
+
   // 4. action -> target: q_default + 0.5 * a in joint order, also far beyond the joint limits (no clamp)
   std::array<float, kJoints> big{};
   for (int i = 0; i < kJoints; ++i) big[i] = (i % 2 ? -10.f : 10.f) - static_cast<float>(i);
