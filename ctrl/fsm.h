@@ -1,7 +1,7 @@
 // The state machine of the controller, with the semantics of the onboard controller (OKsusu1411/G1). It decides; it
 // never touches DDS, threads or the clock. One update() per 500 Hz control cycle.
 //
-//   start checks ──> FixStand ──r──> RL
+//   start checks ──> FixStand ──r──> RL ──f──> FixStand
 //   FixStand, RL ──fault (LowState, policy)──> Passive ──f──> FixStand
 //   any of these ── another LowCmd publisher ──> Terminated (nothing is sent any more, the program ends)
 //   any of these ── exit ──> Passive for 2 s, then Terminated

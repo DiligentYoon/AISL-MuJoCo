@@ -132,7 +132,7 @@ int main() {
     Rig r;
     r.to_rl();
     CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 1 && r.logged("FixStand -> RL: user"));
-    r.tick({.fixstand = true, .rl = true});  // nothing to do in RL
+    r.tick({.rl = true});  // nothing to do in RL
     CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 1);
     r.fsm.check_policy_fault("bad");
     r.collect();
@@ -149,6 +149,32 @@ int main() {
     a.to_passive();
     a.tick({.fixstand = true, .rl = true});  // both in one cycle: FixStand only
     CHECK(a.is(Mode::FixStand));
+  }
+  {  // RL -> FixStand with f: the policy episode ends; the ramp starts from the pose of that cycle, not the first entry's
+    Rig r;
+    r.to_rl();
+    r.run(2000);  // 4 s in RL: the first FixStand ramp is long over
+    r.robot.q.fill(-0.3f);
+    r.tick({.fixstand = true, .rl = true});  // both: FixStand
+    CHECK(r.is(Mode::FixStand) && r.fsm.rl_epoch() == 0 && r.logged("RL -> FixStand: user"));
+    const JointTarget entry = r.fsm.fixstand_target(r.now), half = r.fsm.fixstand_target(r.now + 1500 * kMs);
+    const JointTarget end = r.fsm.fixstand_target(r.now + 3000 * kMs);
+    for (int i = 0; i < kJoints; ++i) {
+      CHECK(entry[i] == -0.3f);
+      CHECK_NEAR(half[i], (-0.3 + cfg.joints[i].q_default) / 2, 1e-6);
+      CHECK_NEAR(end[i], cfg.joints[i].q_default, 1e-6);
+    }
+    r.robot.q.fill(0.5f);
+    r.tick({.fixstand = true});  // f again in FixStand: the ramp goes on
+    CHECK(r.fsm.fixstand_target(r.now - 2 * kMs)[0] != 0.5f);
+    r.tick({.rl = true});
+    CHECK(r.is(Mode::RL) && r.fsm.rl_epoch() == 2 && r.logged("FixStand -> RL: user"));
+    Rig s;  // a stale state in the same cycle wins
+    s.to_rl();
+    s.next({.fixstand = true});
+    s.in.state = s.sample(s.now - 21 * kMs);
+    s.fsm.update(s.in), s.collect();
+    CHECK(s.is(Mode::Passive));
   }
   // stale LowState -> Passive, from FixStand and RL: too old now, or an interruption that is already over; no way back by
   // itself

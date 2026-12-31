@@ -135,7 +135,7 @@ With a band longer than about 1.2 m the unsupported FixStand pose can lean forwa
 | Key | Action |
 |---|---|
 | `r` | RL, from FixStand (also during its 3 s interpolation) |
-| `f` | FixStand, from Passive |
+| `f` | FixStand, from Passive or RL (from the current pose; FixStand does not balance) |
 | `w` / `s` | vx ± 0.1 m/s |
 | `j` / `l` | wz ± 0.1 rad/s (left / right) |
 | `q` or `Ctrl-C` | exit: 2 s of damping, then end |
